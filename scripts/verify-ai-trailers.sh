@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Verifies every commit carries the Incubyte AI co-author trailer, preceded by two blank lines.
+# Merge commits (e.g. GitHub PR merges made by the owner) are skipped: no AI is involved in them.
 # Usage: scripts/verify-ai-trailers.sh [git-rev-range]   (default: all commits reachable from HEAD)
 set -euo pipefail
 range="${1:-HEAD}"
 trailer='Co-authored-by: Claude Code <AI@users.noreply.github.com>'
 missing=0
-for sha in $(git rev-list "$range"); do
+for sha in $(git rev-list --no-merges "$range"); do
   body="$(git log -1 --format=%B "$sha")"
   if ! printf '%s\n' "$body" | grep -qxF "$trailer"; then
     echo "MISSING trailer: $(git log -1 --format='%h %s' "$sha")"
