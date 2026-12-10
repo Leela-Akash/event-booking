@@ -6,6 +6,9 @@ const validSource = {
   JWT_SECRET: 'a-secret-that-is-at-least-thirty-two-characters-long',
 };
 
+const without = (key: keyof typeof validSource) =>
+  Object.fromEntries(Object.entries(validSource).filter(([name]) => name !== key));
+
 describe('loadEnv', () => {
   it('returns typed configuration with defaults for optional values', () => {
     const env = loadEnv(validSource);
@@ -37,8 +40,7 @@ describe('loadEnv', () => {
   });
 
   it('fails with a clear message when JWT_SECRET is missing', () => {
-    const { JWT_SECRET: _omitted, ...withoutSecret } = validSource;
-    expect(() => loadEnv(withoutSecret)).toThrow(/JWT_SECRET/);
+    expect(() => loadEnv(without('JWT_SECRET'))).toThrow(/JWT_SECRET/);
   });
 
   it('fails when JWT_SECRET is shorter than 32 characters', () => {
@@ -46,8 +48,7 @@ describe('loadEnv', () => {
   });
 
   it('fails when DATABASE_URL is missing', () => {
-    const { DATABASE_URL: _omitted, ...withoutUrl } = validSource;
-    expect(() => loadEnv(withoutUrl)).toThrow(/DATABASE_URL/);
+    expect(() => loadEnv(without('DATABASE_URL'))).toThrow(/DATABASE_URL/);
   });
 
   it('never includes the secret value in its error message', () => {
