@@ -9,3 +9,17 @@ export const EVENT_CATEGORIES = [
 ] as const;
 
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
+
+export interface Event {
+  id: string;
+  code: string;
+  name: string;
+  venue: string;
+  category: EventCategory;
+  startsAt: Date;
+  ticketPriceInPaise: number;
+  totalSeats: number;
+  seatsAvailable: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
