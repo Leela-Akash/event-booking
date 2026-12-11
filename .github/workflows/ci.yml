@@ -67,3 +67,30 @@ jobs:
       - run: npm run lint
       - run: npm run test:coverage
       - run: npm run build
+
+  # The frontend's API types are generated from the backend's OpenAPI document. Regenerate them
+  # here and fail if the committed file differs, so the frontend cannot drift from the API.
+  api-types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run gen:api-types
+        working-directory: frontend
+      - name: Fail if the generated types differ from the committed file
+        run: |
+          if [ -n "$(git status --porcelain -- frontend/src/services/api-types.ts)" ]; then
+            echo "frontend/src/services/api-types.ts is out of date. Run 'npm run gen:api-types' in frontend and commit the result."
+            git --no-pager diff --stat -- frontend/src/services/api-types.ts
+            exit 1
+          fi
