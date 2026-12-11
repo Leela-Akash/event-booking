@@ -160,7 +160,11 @@ export class InMemoryEventRepository implements EventRepository {
     return event;
   }
 
-  async findById(id: string): Promise<Event | null> {
+  /** Every read by id and the transaction handle it was given, if any. */
+  readonly findByIdCalls: Array<{ id: string; tx: Tx | undefined }> = [];
+
+  async findById(id: string, tx?: Tx): Promise<Event | null> {
+    this.findByIdCalls.push({ id, tx });
     return this.events.find((event) => event.id === id) ?? null;
   }
 
@@ -266,7 +270,13 @@ export class InMemoryBookingRepository implements BookingRepository {
     return booking;
   }
 
-  async findById(id: string): Promise<Booking | null> {
+  /** Every read by id and the transaction handle it was given, if any. */
+  readonly findByIdCalls: Array<{ id: string; tx: Tx | undefined }> = [];
+  /** Set to make the next cancelIfConfirmed() change nothing and resolve false, whatever the rule says. */
+  refuseNextCancel = false;
+
+  async findById(id: string, tx?: Tx): Promise<Booking | null> {
+    this.findByIdCalls.push({ id, tx });
     return this.bookings.find((booking) => booking.id === id) ?? null;
   }
 
@@ -274,6 +284,10 @@ export class InMemoryBookingRepository implements BookingRepository {
   async cancelIfConfirmed(id: string, userId: string, now: Date, tx?: Tx): Promise<boolean> {
     this.calls.push('cancel');
     this.cancellations.push({ id, userId, now, tx });
+    if (this.refuseNextCancel) {
+      this.refuseNextCancel = false;
+      return false;
+    }
     const booking = this.bookings.find((candidate) => candidate.id === id);
     const event = this.events.events.find((candidate) => candidate.id === booking?.eventId);
     if (

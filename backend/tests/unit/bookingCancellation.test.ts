@@ -1,3 +1,4 @@
+import { AppError } from '../../src/errors/AppError';
 import { BookingService } from '../../src/services/BookingService';
 import {
   FakeTransactionRunner,
@@ -8,24 +9,20 @@ import {
 const NOW = new Date('2027-01-10T10:00:00.000Z');
 const LATER = new Date('2027-02-01T18:00:00.000Z');
 
-function setup() {
+function setup(clock: () => Date = () => NOW) {
   const calls: string[] = [];
   const events = new InMemoryEventRepository(calls);
   const bookings = new InMemoryBookingRepository(events, calls);
   const runner = new FakeTransactionRunner(calls);
-  const service = new BookingService(
-    events,
-    bookings,
-    runner,
-    () => NOW,
-    () => 'EB-NOTUSEDHERE0000',
-  );
+  const service = new BookingService(events, bookings, runner, clock, () => 'EB-NOTUSEDHERE0000');
   return { calls, events, bookings, runner, service };
 }
 
 /** An event with 4 seats held by one booking of 4 tickets, owned by "owner". */
-function withBooking(overrides: { startsAt?: Date; status?: 'CONFIRMED' | 'CANCELLED' } = {}) {
-  const context = setup();
+function withBooking(
+  overrides: { startsAt?: Date; status?: 'CONFIRMED' | 'CANCELLED'; clock?: () => Date } = {},
+) {
+  const context = setup(overrides.clock);
   const event = context.events.seed({
     totalSeats: 100,
     seatsAvailable: 96,
@@ -233,5 +230,56 @@ describe('BookingService.cancel refusals (T5 5.2)', () => {
       status: 409,
       code: 'BOOKING_ALREADY_CANCELLED',
     });
+  });
+});
+
+describe('BookingService.cancel diagnosis and the unreachable case (T5 5.2)', () => {
+  it('reads the booking and the event inside the same transaction when diagnosing a refusal', async () => {
+    const cancelledOne = withBooking({ status: 'CANCELLED' });
+    const startedOne = withBooking({ startsAt: new Date(NOW.getTime() - 60_000) });
+
+    await cancelledOne.service.cancel('owner', cancelledOne.booking.id).catch(() => undefined);
+    await startedOne.service.cancel('owner', startedOne.booking.id).catch(() => undefined);
+
+    // At least one read happened, and every one of them used the transaction handle.
+    expect(cancelledOne.bookings.findByIdCalls.length).toBeGreaterThan(0);
+    for (const call of cancelledOne.bookings.findByIdCalls) {
+      expect(call.tx).toBe(cancelledOne.runner.tx);
+    }
+    expect(startedOne.events.findByIdCalls.length).toBeGreaterThan(0);
+    for (const call of [...startedOne.bookings.findByIdCalls, ...startedOne.events.findByIdCalls]) {
+      expect(call.tx).toBe(startedOne.runner.tx);
+    }
+  });
+
+  it('reads the clock once, so the cancel and its diagnosis use the same now', async () => {
+    let reads = 0;
+    const { booking, service } = withBooking({
+      status: 'CANCELLED',
+      clock: () => {
+        reads += 1;
+        return NOW;
+      },
+    });
+
+    await service.cancel('owner', booking.id).catch(() => undefined);
+
+    expect(reads).toBe(1);
+  });
+
+  it('fails as a plain error, not a 409, if the cancel changed nothing for a reason the service cannot find', async () => {
+    const { booking, bookings, event, events, runner, service } = withBooking();
+    bookings.refuseNextCancel = true;
+
+    const error = await service.cancel('owner', booking.id).catch((caught: unknown) => caught);
+
+    // The booking looks cancellable (the caller's, CONFIRMED, event ahead), yet the cancel
+    // returned false. That must surface as a server error, never as a made-up 409 or a success.
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(AppError);
+    expect(booking.status).toBe('CONFIRMED');
+    expect(event.seatsAvailable).toBe(96);
+    expect(events.restorations).toEqual([]);
+    expect(runner.rolledBack).toBe(1);
   });
 });
