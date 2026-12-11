@@ -9,11 +9,15 @@ const outputPath = fileURLToPath(new URL('../src/services/api-types.ts', import.
 const backendDir = fileURLToPath(new URL('../../backend', import.meta.url));
 
 // The backend prints its document; `shell: true` lets this run the same on Windows and Linux.
-const exported = spawnSync('npm', ['--prefix', `"${backendDir}"`, 'run', '--silent', 'openapi:export'], {
-  encoding: 'utf8',
-  shell: true,
-  maxBuffer: 16 * 1024 * 1024,
-});
+const exported = spawnSync(
+  'npm',
+  ['--prefix', `"${backendDir}"`, 'run', '--silent', 'openapi:export'],
+  {
+    encoding: 'utf8',
+    shell: true,
+    maxBuffer: 16 * 1024 * 1024,
+  },
+);
 if (exported.status !== 0) {
   console.error(exported.stderr || 'The backend could not export its OpenAPI document.');
   process.exit(exported.status ?? 1);
