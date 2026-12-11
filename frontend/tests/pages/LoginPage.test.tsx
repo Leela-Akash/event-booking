@@ -1,0 +1,315 @@
+import { screen } from '@testing-library/react';
+import { delay, http, HttpResponse } from 'msw';
+import { apiUrl, failure, unauthorized } from '../msw/handlers';
+import { BACKEND_ERRORS as ERROR, BACKEND_FIELD_MESSAGES as MESSAGE } from '../msw/backendCopy';
+import { makeLoginResult, makeUser } from '../msw/factories';
+import { server, trackRequests } from '../msw/server';
+import { AuthRoutes, UnguardedAuthRoutes } from '../utils/authApp';
+import { renderRoutes } from '../utils/renderApp';
+import { seedSession, storedSession } from '../utils/session';
+
+const email = () => screen.getByLabelText('Email');
+const password = () => screen.getByLabelText('Password');
+const logIn = () => screen.getByRole('button', { name: /^log in/i });
+
+type User = ReturnType<typeof renderRoutes>['user'];
+
+async function fillIn(user: User, values: { email?: string; password?: string }) {
+  if (values.email !== undefined) await user.type(email(), values.email);
+  if (values.password !== undefined) await user.type(password(), values.password);
+}
+
+async function submit(user: User, values = { email: 'asha@example.com', password: 'Secret123' }) {
+  await fillIn(user, values);
+  await user.click(logIn());
+}
+
+describe('LoginPage: what is on the page', () => {
+  it('has a heading, labelled fields, a log in button and a way to the register page', () => {
+    renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Log in' })).toBeInTheDocument();
+    expect(email()).toHaveAttribute('type', 'email');
+    expect(email()).toHaveAttribute('autocomplete', 'username');
+    expect(password()).toHaveAttribute('type', 'password');
+    expect(password()).toHaveAttribute('autocomplete', 'current-password');
+    expect(logIn()).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute(
+      'href',
+      '/register',
+    );
+  });
+
+  it('titles the tab', () => {
+    renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    expect(document.title).toBe('Log in · Event Booking');
+  });
+
+  it('shows and hides the password on request, without losing what was typed', async () => {
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+    await user.type(password(), 'Secret123');
+
+    await user.click(screen.getByRole('button', { name: 'Show password' }));
+    expect(password()).toHaveAttribute('type', 'text');
+    expect(password()).toHaveValue('Secret123');
+    expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Hide password' }));
+    expect(password()).toHaveAttribute('type', 'password');
+  });
+
+  it('shows no message and no notice on a fresh visit', () => {
+    renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('LoginPage: mistakes caught before anything is sent', () => {
+  it('says what the API says for an empty form, marks both fields and puts the cursor on the first', async () => {
+    const { requests } = trackRequests();
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    await user.click(logIn());
+
+    expect(email()).toHaveAttribute('aria-invalid', 'true');
+    expect(email()).toHaveAccessibleDescription(MESSAGE.emailInvalid);
+    expect(password()).toHaveAttribute('aria-invalid', 'true');
+    expect(password()).toHaveAccessibleDescription(MESSAGE.passwordRequired);
+    expect(email()).toHaveFocus();
+    expect(requests).toHaveLength(0);
+  });
+
+  it('puts the cursor on the password when only that is missing', async () => {
+    const { requests } = trackRequests();
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    await fillIn(user, { email: 'asha@example.com' });
+    await user.click(logIn());
+
+    expect(email()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(password()).toHaveAccessibleDescription(MESSAGE.passwordRequired);
+    expect(password()).toHaveFocus();
+    expect(requests).toHaveLength(0);
+  });
+
+  it('takes a message away as soon as the user edits that field', async () => {
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+    await user.click(logIn());
+    expect(email()).toHaveAttribute('aria-invalid', 'true');
+
+    await user.type(email(), 'a');
+
+    expect(email()).not.toHaveAttribute('aria-invalid', 'true');
+    expect(password()).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+describe('LoginPage: logging in', () => {
+  it('sends the email without the spaces around it and the password exactly as typed', async () => {
+    const { requests } = trackRequests();
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    await submit(user, { email: '  asha@example.com ', password: ' Secret 123 ' });
+
+    await screen.findByRole('heading', { name: 'Events page' });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.url.pathname).toBe('/api/auth/login');
+    expect(JSON.parse(await requests[0]!.body())).toEqual({
+      email: 'asha@example.com',
+      password: ' Secret 123 ',
+    });
+  });
+
+  it('signs in and, through the guard, lands on the events', async () => {
+    server.use(
+      http.post(apiUrl('/auth/login'), () =>
+        HttpResponse.json({
+          data: makeLoginResult({ token: 'fresh-token', user: makeUser({ name: 'Asha Rao' }) }),
+        }),
+      ),
+    );
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    await submit(user);
+
+    expect(await screen.findByRole('heading', { name: 'Events page' })).toBeInTheDocument();
+    expect(screen.getByText('at /events')).toBeInTheDocument();
+    expect(storedSession()).toMatchObject({ token: 'fresh-token', user: { name: 'Asha Rao' } });
+  });
+
+  it('goes back to the page the visitor was trying to reach', async () => {
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/bookings' });
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+
+    await submit(user);
+
+    expect(await screen.findByRole('heading', { name: 'Bookings page' })).toBeInTheDocument();
+    expect(screen.getByText('at /bookings')).toBeInTheDocument();
+  });
+
+  it('does not move the user itself: sending them on is the guard’s job', async () => {
+    const { user } = renderRoutes(<UnguardedAuthRoutes />, { route: '/login' });
+
+    await submit(user);
+
+    await vi.waitFor(() => expect(storedSession()).not.toBeNull());
+    // Give a page that did decide to move itself the time to do it.
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(screen.getByText('at /login')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Events page' })).not.toBeInTheDocument();
+  });
+
+  it('cannot be submitted twice while the first try is under way', async () => {
+    const { requests } = trackRequests();
+    server.use(
+      http.post(apiUrl('/auth/login'), async () => {
+        await delay(150);
+        return HttpResponse.json({ data: makeLoginResult() });
+      }),
+    );
+    const { user } = renderRoutes(<UnguardedAuthRoutes />, { route: '/login' });
+    await fillIn(user, { email: 'asha@example.com', password: 'Secret123' });
+
+    await user.click(logIn());
+    expect(logIn()).toBeDisabled();
+    expect(logIn()).toHaveAttribute('aria-busy', 'true');
+    await user.click(logIn());
+
+    await vi.waitFor(() => expect(storedSession()).not.toBeNull());
+    expect(requests).toHaveLength(1);
+  });
+});
+
+describe('LoginPage: when logging in fails', () => {
+  async function failWith(status: number, entry: { code: string; message: string }) {
+    server.use(http.post(apiUrl('/auth/login'), () => failure(status, entry.code, entry.message)));
+    const rendered = renderRoutes(<AuthRoutes />, { route: '/login' });
+    await submit(rendered.user);
+    return rendered;
+  }
+
+  it.each([
+    ['a wrong email or password', 401, ERROR.invalidCredentials],
+    ['too many attempts', 429, ERROR.rateLimited],
+    ['a server failure', 500, ERROR.internal],
+  ] as const)('shows %s in the API’s own words, as an alert', async (_what, status, entry) => {
+    await failWith(status, entry);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(entry.message);
+    expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+    expect(storedSession()).toBeNull();
+  });
+
+  it('does not call a wrong password an expired session', async () => {
+    await failWith(401, ERROR.invalidCredentials);
+
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByText(/expired/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps what was typed and lets the user try again', async () => {
+    const { user } = await failWith(429, ERROR.rateLimited);
+    await screen.findByRole('alert');
+
+    expect(email()).toHaveValue('asha@example.com');
+    expect(password()).toHaveValue('Secret123');
+    expect(logIn()).toBeEnabled();
+
+    server.use(
+      http.post(apiUrl('/auth/login'), () => HttpResponse.json({ data: makeLoginResult() })),
+    );
+    await user.click(logIn());
+
+    expect(await screen.findByRole('heading', { name: 'Events page' })).toBeInTheDocument();
+  });
+
+  it('removes the alert when the user submits again', async () => {
+    const { user } = await failWith(401, ERROR.invalidCredentials);
+    await screen.findByRole('alert');
+    server.use(
+      http.post(apiUrl('/auth/login'), async () => {
+        await delay(100);
+        return failure(401, ERROR.invalidCredentials.code, ERROR.invalidCredentials.message);
+      }),
+    );
+
+    await user.click(logIn());
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(ERROR.invalidCredentials.message);
+  });
+
+  it('says so, in plain words, when the server cannot be reached', async () => {
+    server.use(http.post(apiUrl('/auth/login'), () => HttpResponse.error()));
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    await submit(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not reach the server. Check your connection and try again.',
+    );
+  });
+
+  it('puts a message the server gives for a field next to that field', async () => {
+    server.use(
+      http.post(apiUrl('/auth/login'), () =>
+        failure(400, ERROR.validationFailed.code, ERROR.validationFailed.message, [
+          { field: 'email', message: MESSAGE.emailInvalid },
+        ]),
+      ),
+    );
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    await submit(user, { email: 'asha@example.com', password: 'Secret123' });
+
+    await vi.waitFor(() => expect(email()).toHaveAttribute('aria-invalid', 'true'));
+    expect(email()).toHaveAccessibleDescription(MESSAGE.emailInvalid);
+    expect(email()).toHaveFocus();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows the general message when the server complains about something the form does not have', async () => {
+    server.use(
+      http.post(apiUrl('/auth/login'), () =>
+        failure(400, ERROR.validationFailed.code, ERROR.validationFailed.message, [
+          { field: 'role', message: MESSAGE.unknownField },
+        ]),
+      ),
+    );
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    await submit(user);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(ERROR.validationFailed.message);
+  });
+});
+
+describe('LoginPage: notices from before', () => {
+  it('tells a visitor whose session ended on its own why they are here', async () => {
+    server.use(http.get(apiUrl('/bookings/me'), () => unauthorized()));
+    seedSession();
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/events' });
+
+    await user.click(screen.getByRole('button', { name: 'load bookings' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Your session has expired. Please log in again.',
+    );
+    expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+  });
+
+  it('says the account was made when the user is sent here after registering', () => {
+    renderRoutes(<AuthRoutes />, { route: { pathname: '/login', state: { registered: true } } });
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Your account was created, but we could not log you in. Please log in.',
+    );
+  });
+});
