@@ -187,3 +187,72 @@ The only advisory is in `effect`; the other two are flagged because they depend 
 - **Examples.** Every JSON success response has an example, and the test for that stays. The cut order lists Swagger examples second, and they were not cut.
 - **Error output.** The CLI prints the error message from the seed. The plain password never reaches the database layer, so it cannot be in a database error, but a database error could in principle contain the password hash.
 - **README items pending:** the seed cannot rotate the admin password; the 10-to-14 bcrypt cost rule and the `NODE_ENV` exception; the npm audit risk if it is not fixed.
+
+## Phase 7: frontend (T8)
+
+Work is split into groups A to F (client and session, auth forms, discovery, booking and ticket, My Bookings, admin). Each group is one branch: a skeleton commit, a RED commit, approval, then GREEN. The table is filled in as each group lands.
+
+### Decisions recorded
+
+- **MSW replaces mocking `services/` (the user's decision).** The Phase 1 specification said "No MSW. Frontend tests mock the services/ module instead." The user reversed this before any frontend test was written. Frontend tests now run the real `services/` code and the real `fetch`, and Mock Service Worker answers at the network layer, with `onUnhandledRequest: 'error'` so a request nobody mocked fails the test. This tests the API client itself (headers, query strings, error normalisation, the 401 rule), which module mocks would skip.
+- **Frontend API types are generated, not hand-written (the user's addition).** `frontend/src/services/api-types.ts` is produced from the backend's OpenAPI document with `openapi-typescript` (`npm run gen:api-types`). A CI job regenerates it and fails if the committed file differs, so a backend change that is not reflected in the frontend cannot merge silently. This replaces the plan's "mirrored by hand" risk. What it cannot catch: the response schemas are described by hand on the backend (Phase 6 note), so a wrong description there is still a wrong type here.
+- **Session storage.** The token and user are kept in localStorage with an Authorization Bearer header; the trade-off is written up in `docs/architecture.md` in Group A. On any 401 the stored session is cleared and the user is sent to login.
+- **Register logs the user in** with the same credentials (the user's decision). The register response carries no token.
+- **Product choices (the user's decisions).** Low-stock means 10 seats or fewer, or 10 percent or less of capacity, whichever is larger. Search matches event name only. The copy-reference button, cross-tab logout and the Upcoming and Past grouping on My Bookings are kept; nothing from the plan is cut.
+- **Real-browser check per group.** After each group's GREEN the app is run against the real backend and that group's screens are checked in Chrome, and what was seen is reported.
+- **The styleguide look is approved (the user's decision), with five fixes made in one commit.** The ticket caption reads "Booking ref", not "Scan at entry", because the master prompt forbids implying a validated entry pass (the "Admit 2" tag became "2 tickets" for the same reason). A cancelled ticket strikes only the event name, keeps the booking reference readable and voids the QR. The block print on card headers and the ticket band is quieter (alpha 0.55 and 0.7 became 0.26 and 0.3), so the date tile, the ribbon and the stamps stand out; SOLD OUT was checked on all six prints. Nav links are 40 px tall, and the cancelled-ticket background is the token `--color-voided`. The QR keeps a literal white, with a comment saying why.
+- **One countdown format rule (the user's decision).** Short on cards (`2d 4h`, `11h 20m`, `45m`), long in dialogs (`2 days 4 hours`, `11 hours 20 minutes`, `45 minutes`), always the two largest units. It will be pinned in the `formatCountdown` tests in Group C; for now it is written on the style guide.
+
+### History note: commit messages reworded (local, unpushed, messages only)
+
+Like the Phase 1 amend, and for the same kind of reason: every commit made on this branch before this note failed `scripts/verify-ai-trailers.sh` with BAD SPACING. The messages were written with `git commit -F -`, whose default cleanup collapses two blank lines into one, and the trailer needs two. From here every commit uses `--cleanup=verbatim`.
+
+- **What changed:** the commit messages of the 7 local commits from `origin/main..HEAD`, by one inserted blank line before the trailer in each. Done with `git filter-branch --msg-filter` after a local backup branch was created at the old HEAD.
+- **What did not change:** content. `git diff backup..HEAD` was empty, and the tree, author, author date and committer date of each of the 7 commits were compared one by one and are identical. The trailer script then passed for `origin/main..HEAD`.
+- **Not pushed:** no remote had the branch, so no shared history was rewritten. Nothing else was touched, and no merge commits were involved.
+- **The user asked for this change and set its rules** (backup first, messages only, show the empty diff and the passing script).
+
+| Old hash | New hash | Subject |
+|---|---|---|
+| `2559193` | `f615473` | docs: record the MSW decision and the approved frontend decisions |
+| `c3ec481` | `c63c242` | chore: export the OpenAPI document as stable JSON |
+| `707040e` | `92841f2` | chore: generate the frontend API types from the OpenAPI document |
+| `4a27f08` | `79a070a` | chore: add the MSW test harness |
+| `a2a605b` | `1b34bac` | feat: add the visual language and a development-only style guide |
+| `4517011` | `1255525` | chore: add the Group A skeleton: API client, session store, auth context, guards |
+| `a7d6f7a` | `294f6c0` | test: add Group A tests: API client, session store, auth context, guards, navigation |
+
+### Group A: client, session and route guards (`feat/frontend-foundation`)
+
+| Feature | RED evidence | GREEN evidence | REFACTOR evidence | Related commits |
+|---|---|---|---|---|
+| A. API client, session store, AuthContext, guards, navigation | 82 failed, 8 passed in the 90 new tests (105 in the suite with the harness and App tests). 54 assertion errors and 28 "unable to find element"; no import errors or crashes. The 8 passing are controls a wrong GREEN could break, for example "starts signed out when nothing is stored". | 109 passed, 0 failed; typecheck, lint and the production build pass; no styleguide text in the production bundle. One RED test was wrong and was fixed in the GREEN commit: "cancels the expiry timer" counted fake timers (React keeps one of its own) and now checks the behaviour instead. A negative control (cleanup removed) makes it and the timer-replacement test fail. The App tests changed because `/` now redirects. | none | RED `294f6c0` (tests), skeleton `1255525`, GREEN `61d68ce` |
+
+**Real-backend browser check (Chrome, development servers, the real API with a local seeded database).** Seen: a signed-out visit to `/bookings` goes to `/login` and remembers where it came from; an anonymous request gets 401 `UNAUTHORIZED` without any "expired" state; a regular user opening `/admin` sees "You don't have access to this page", with no Admin link; an administrator reaches `/admin` with the Admin link marked as the current page; three concurrent requests with a tampered token all got 401, the session was cleared, the page moved to `/login` and the navigation became signed-out; Log out clears storage and goes to `/login`. The console had no errors or warnings.
+
+What this check did not cover: the login and register forms (Group B), so the sessions were created by calling the API and saving the result through the app's own session store; the "session expired" message, which is shown by the login page (Group B); and the other-tab logout, which is covered by the tests only.
+
+Two snags, both about the environment and not the code. The backend's development `.env` has no `JWT_SECRET`, so a one-off random secret was passed through the environment for the run (nothing written to disk). A Vite dev server for this project was already running without `VITE_API_URL`, so the check used its own Vite on another port with the API address set, and the backend's allowed origins included that port. Without `VITE_API_URL` the client builds an invalid URL and reports `NETWORK_ERROR`; copying `frontend/.env.example` to `frontend/.env` is the setup step.
+
+### Review of `feat/frontend-foundation` (react-reviewer and typescript-reviewer, once, before the PR)
+
+Both agents read the branch and reported 18 findings (0 high, 8 medium, 10 low; the two reports overlapped on one). Each was checked against the code. Every one was real, so every one was fixed, each in its own commit and test first: the new test was seen failing for the intended reason, except where noted as a control. Two findings could not be reproduced by the first test written and needed a better one; one was confirmed only after the second design (see the logout row).
+
+| Finding | Severity | Commit |
+|---|---|---|
+| A late 401 for a replaced token ended the newer session (both reviewers) | medium | `1c33215` |
+| One throwing 401 listener replaced the caller's `ApiError` | low | `1c33215` |
+| Abort or dropped connection while the body was read was reported as "unexpected response"; a non-Error abort reason became a network failure; the old abort test cancelled before any request existed | medium, low | `be6b6b4` |
+| Login reply, pagination and error details were cast, not checked; a reply with no data always said status 200 | medium, low | `a78fcc6` |
+| Blocked or full `localStorage` crashed the first render and lost a successful login | medium | `c1b4937` |
+| A session expiring after about 24.8 days was ended early; a stale "expired" notice survived another tab's login or logout | low | `12bc1ba` |
+| `GuestRoute` ignored the remembered place after login | medium | `7f3c6bd` |
+| Logging out left the page being left as the place to return to (reproduced by a test; the first fix, a self-resetting flag, did not pass it and the linter rejected it; the final one keys it to the location) | medium | `96870f0` |
+| `EVENT_CATEGORIES` could miss a new category with CI green (negative control: deleting `OTHER` fails the typecheck) | medium | `6381b42` |
+| An order-dependent harness test, no test for `0` and `false` in a query, a `findBy` timeout equal to the test timeout | low | `6d3640a` |
+| A missing `VITE_API_URL` was reported as "Could not reach the server" | low | `03e0db7` |
+| No skip link, no focus management on navigation, one title for every page | medium | `45f0dec` |
+
+One more thing the review work showed: a spy left by a failing test leaked into 24 later tests, so spy cleanup moved into the shared `afterEach`. One thing could not be tested through MSW: a connection dropped part-way through a body (MSW turns a broken stream into a truncated one), so that test uses a real local socket that is cut, with a negative control.
+
+After the review: 149 tests pass (two runs in a row), typecheck, lint and the production build pass.
