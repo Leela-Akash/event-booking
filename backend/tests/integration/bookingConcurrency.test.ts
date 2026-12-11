@@ -163,6 +163,27 @@ describe('concurrent booking never oversells (T4 4.2 to 4.4)', () => {
     });
   });
 
+  it('lets one of two buyers of 3 tickets take them on 5 seats, and refuses the other with 2 left', async () => {
+    const event = await insertEvent(prisma, { totalSeats: 5, seatsAvailable: 5 });
+    const [first, second] = await usersWanted(2);
+
+    const responses = await Promise.all([
+      book(first!.token, event.id, 3),
+      book(second!.token, event.id, 3),
+    ]);
+
+    expect(statuses(responses).sort()).toEqual([201, 409]);
+    // Seats remain, just too few for the loser: not sold out, and not a partial booking.
+    const refused = responses.find((response) => response.status === 409);
+    expect(refused?.body.error.code).toBe('INSUFFICIENT_SEATS');
+    expect(await inventoryOf(event.id)).toEqual({
+      totalSeats: 5,
+      seatsAvailable: 2,
+      ticketsSold: 3,
+      bookings: 1,
+    });
+  });
+
   it('keeps seatsAvailable equal to totalSeats minus confirmed tickets, whatever the mix', async () => {
     const event = await insertEvent(prisma, { totalSeats: 20, seatsAvailable: 20 });
     const quantities = [3, 1, 4, 2, 5, 1, 2, 3, 1, 4, 2, 2, 6, 1, 3, 5, 2, 1, 4, 3];
