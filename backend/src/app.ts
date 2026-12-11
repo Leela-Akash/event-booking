@@ -1,5 +1,5 @@
 import cors from 'cors';
-import express, { type Express, type RequestHandler } from 'express';
+import express, { type Express, type RequestHandler, type Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import type { AuthController } from './controllers/auth.controller';
@@ -8,8 +8,10 @@ import type { EventController } from './controllers/event.controller';
 import { AppError } from './errors/AppError';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
+import { buildOpenApiDocument } from './openapi/buildOpenApiDocument';
 import { createAuthRouter } from './routes/auth.routes';
 import { createBookingRouter } from './routes/booking.routes';
+import { createDocsRouter } from './routes/docs.routes';
 import { createAdminRouter, createEventRouter } from './routes/event.routes';
 import { createHealthRouter } from './routes/health.routes';
 
@@ -30,6 +32,31 @@ export interface AppDependencies {
   /** Loads the caller from a Bearer token; guards every route that needs a login. */
   authenticate: RequestHandler;
   security: SecurityConfig;
+}
+
+/** One router of the API, with the path it is mounted at. */
+export interface ApiMount {
+  path: string;
+  router: Router;
+  /** Middleware that runs before the router, e.g. the rate limiter. */
+  guards?: RequestHandler[];
+}
+
+/**
+ * Every router of the API, in mount order. createApp mounts exactly this list, and the
+ * documentation drift test reads it, so a router cannot be mounted without being listed.
+ * (Express 5 does not expose where a router is mounted, so the table is the record.)
+ */
+export function createApiMounts(deps: AppDependencies, authLimiter: RequestHandler): ApiMount[] {
+  return [
+    { path: '/api', router: createHealthRouter(deps.checkDatabase) },
+    { path: '/api/auth', guards: [authLimiter], router: createAuthRouter(deps.auth) },
+    // Before the events router, which authenticates everything under /api/events: this one
+    // handles /api/events/:id/book itself, so the token is checked once.
+    { path: '/api', router: createBookingRouter(deps.bookings, deps.authenticate) },
+    { path: '/api/events', router: createEventRouter(deps.events, deps.authenticate) },
+    { path: '/api/admin', router: createAdminRouter(deps.events, deps.authenticate) },
+  ];
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -57,13 +84,12 @@ export function createApp(deps: AppDependencies): Express {
     },
   });
 
-  app.use('/api', createHealthRouter(deps.checkDatabase));
-  app.use('/api/auth', authLimiter, createAuthRouter(deps.auth));
-  // Before the events router, which authenticates everything under /api/events: this one
-  // handles /api/events/:id/book itself, so the token is checked once.
-  app.use('/api', createBookingRouter(deps.bookings, deps.authenticate));
-  app.use('/api/events', createEventRouter(deps.events, deps.authenticate));
-  app.use('/api/admin', createAdminRouter(deps.events, deps.authenticate));
+  for (const mount of createApiMounts(deps, authLimiter)) {
+    app.use(mount.path, ...(mount.guards ?? []), mount.router);
+  }
+
+  // Documentation, not an API route, so it is not in the mount table that the drift test reads.
+  app.use('/api/docs', createDocsRouter(buildOpenApiDocument()));
 
   app.use(notFound);
   app.use(errorHandler);

@@ -120,3 +120,70 @@ The plain race test is probabilistic: it can pass by luck against a broken imple
 - **Commit-message inaccuracy in `82e6f20`.** The message says the Prisma repository and the test fakes read the shared constant. At that commit only the schemas did; the fake adopted it in `a3de5bf` and the repository in `6f2713d`. History was not rewritten.
 - The miscount in `b24bc61` (21 versus 23 service tests) is recorded under the Phase 4 caveats and unchanged.
 - CI: not recorded here for the Phase 5 branch. Whether it is green is for the repository owner to confirm on GitHub.
+
+## Phase 6: seed data and API documentation (T7)
+
+Counts are the "failed / passed" totals recorded in each commit message, or from the runs described.
+
+| Feature | RED evidence | GREEN evidence | REFACTOR evidence | Related commits |
+|---|---|---|---|---|
+| A. Seed: config, demo events, CLI wrapper, database behaviour (7.4 to 7.7) | 50 failed, 2 passed (52 tests): config 16 failed, 2 passed; demo events 10 failed; CLI 4 failed; PostgreSQL 20 failed. The skeleton accepted every bad configuration, returned 0 events where 12 were expected, found no admin row (expected a row, received `null`) and printed nothing. The 2 passing tests are controls: a complete configuration, and a password kept with its spaces. | see the next row | none | skeleton `2bf9a8e`, RED `da1486c` |
+| A. Seed: bcrypt cost limits (the user's addition before GREEN) | 10 failed, 2 passed in the new group of 12 tests: the skeleton always returned 12 (expected 10, 11, 14 or 4, received 12) and never rejected a cost below 10 or above 14. The 2 passing are controls: 12 accepted, and the default of 12 under every `NODE_ENV`. | 63 seed tests pass (unit and PostgreSQL); full suite 31 suites, 605 tests; `tsc` and lint clean | none | RED `88f2c7f`, GREEN `3ef9222` |
+| A. Seed: two demo event names | not a TDD cycle: a content fix; no test pins a name | the 63 seed tests still pass | none | `d87df61` |
+| Mount table for the API routers | not a TDD cycle: a refactor under the existing tests | 31 suites, 605 tests green before and after | `createApiMounts` returns the list of `{ path, router, guards? }` that `createApp` mounts; behaviour unchanged | `0266f0d` |
+| B. Swagger: generated spec, docs page, drift guard (7.1 to 7.3) | 32 failed, 5 passed (37 tests): spec 14 failed, 1 passed; docs page 8 failed, 1 passed; drift guard 10 failed, 3 passed. The empty skeleton had 0 operations where at least 13 were expected, no `bearerAuth` scheme, the docs routes returned 404 where 200 was expected, and the guard reported all 13 mounted routes as "not in the spec". The 5 passing are controls: the empty document is valid OpenAPI 3, the API keeps its strict CSP, no router is nested in the table, exactly 3 routes are measured as public, and nothing unmounted is documented. | 37 Swagger tests pass; full suite 34 suites, 642 tests; `tsc` and lint clean | none | skeleton and dependencies `7294263`, RED `88a7241`, GREEN `eef62b4` |
+
+### Decisions recorded
+
+- **The seed refuses to promote a user (agreed with the user).** If `ADMIN_EMAIL` already belongs to a non-admin user, the seed stops with a clear message and writes nothing. The comparison is trimmed and case-insensitive, like login.
+- **The seed cannot rotate the admin password.** An existing admin is left as it is, so a different `ADMIN_PASSWORD` on a later run changes nothing. This is a consequence of making the seed idempotent, and it is tested. The README should say so.
+- **A started demo event is never moved (the user's change to Claude Code's proposal).** The first proposal was to move the date of a started demo event forward. The user decided that a started seeded event is left exactly as it is, bookings included, and is reported in the summary as "expired, not touched". Instead every demo event starts 14 to 60 days after the injected clock, so a deployed demo stays upcoming through the review period. The test for moving dates (A7) was dropped, and one test was added: a started seeded event with a booking is untouched on re-run.
+- **Existing seeded events are never changed.** Seats, prices, admin edits, users, bookings and events outside the seed are all left alone, tested with whole-row equality including `updatedAt`.
+- **One transaction.** The configuration is checked before the first write and all writes share one transaction, so a failure leaves nothing behind. A test makes every event write fail and checks that no admin is left behind.
+- **BCRYPT_ROUNDS must be 10 to 14 (the user's addition).** Below 10 is rejected unless `NODE_ENV` is "test", above 14 is rejected in every environment because seeding would hang, and the default stays 12. The older "reads the bcrypt cost" test used 4 with no `NODE_ENV`, which the rule refuses, so it was changed to 11, and the database seed tests now set `NODE_ENV` to "test".
+- **Demo data is marked as demo.** Codes start with `DEMO-`, every name ends in "(Demo)", the venues are real places and the events are invented. The user asked for two renames: "Monsoon Indie Night" became "Winter Indie Night (Demo)" and "Kolkata Derby Friendly" became "Kolkata City Football Cup (Demo)", with the codes kept.
+- **The mount table.** Express 5 does not expose the path a router is mounted at, so the drift test could not rediscover it. The user approved moving the mounts into one exported table as its own refactor commit, with the suite green, before the Swagger RED.
+- **The drift guard measures instead of listing.** Which routes are public, protected or admin-only is not a hand-kept list: the test calls the real app without a token (401 means protected) and with a USER token (403 means admin-only), then requires the spec to say the same. The documentation router is deliberately outside the table and is not itself documented.
+- **Dependencies (justified one by one before installing).** `@asteasolutions/zod-to-openapi` 9.1.0 (its peer dependency is zod ^4) so the documentation is generated from the schemas the API validates with; `swagger-ui-express` 5.0.1 with its types; and, dev only, `openapi-schema-validator` 12.1.3 to check the served document independently of the generator. The validator first proposed, `@seriousme/openapi-schema-validator`, is ESM-only and does not fit the CommonJS Jest setup, so this one was used instead.
+- **Response bodies are described by hand.** Request rules come from the real Zod schemas, but nothing validates a response. `satisfies` ties the keys of the Event, PublicUser and Pagination descriptions to the TypeScript types, so a field added to those types stops compiling until the documentation follows. The shape of the values (for example that `startsAt` is a date-time string) is not checked by any test.
+- **Health 503 is in the description, not a response.** The approved test requires every 4xx and 5xx response to use the shared error body, and the health endpoint's 503 body is `{ "status": "unavailable" }`, so it is described in text.
+- **`bearerAuth` has no `description`.** The first GREEN attempt added one; the approved test matches the scheme exactly, so the code was changed and the Authorize instructions live in the document's intro text.
+
+### Content-Security-Policy: no directive changed
+
+Helmet's default policy was enough for Swagger UI, so nothing was relaxed for `/api/docs`. The policy on the docs page is the one the whole app uses: `default-src 'self'`, `script-src 'self'`, `style-src 'self' https: 'unsafe-inline'`, `img-src 'self' data:`, `font-src 'self' https: data:`. `swagger-ui-express` serves its own scripts from this origin and uses no inline script, and its inline styles are already allowed by `style-src`.
+
+The HTTP tests check this as far as a test can: the page has no inline script or handler, every script and stylesheet is same-origin and served, the policy header is present with no `unsafe-inline` or `unsafe-eval` for scripts, and `/api/health` keeps the strict policy. They cannot show that a browser accepts the page, so it was also checked in a real browser, with Claude in Chrome, against the app running on a spare port: the page rendered all 13 operations, the console showed no messages across a reload (so no CSP violations), and "Try it out" on `/api/health` returned `{"status":"ok"}`. The server was stopped afterwards.
+
+Limits of that check: one browser (Chrome), over plain `http://localhost`. The policy also contains `upgrade-insecure-requests`, which this run did not exercise over HTTPS, and Firefox and Safari were not tried.
+
+### Bugs found in the tests before they were shown or committed
+
+These were fixed in the files before the RED commits, so they are not separate commits.
+
+- **Group A:** five database tests first failed with Prisma's "record not found" from `findUniqueOrThrow`, not on an expected-versus-actual assertion. The `adminRow` helper was changed to assert the row exists, so they fail as "expected a row, received null".
+- **Group B:** the drift helper treated an Express router (a function) as a non-object, so it saw 0 routes and several drift tests passed for the wrong reason. After the fix the guard enumerated all 13 routes, and the same tests failed as intended.
+
+### npm audit
+
+`npm audit` reports 21 vulnerabilities (18 moderate, 3 high, 0 critical), and the same 21 with and without the Phase 6 dependencies, so none were introduced by them. Nothing was fixed in this phase; they are for the quality pass.
+
+| High finding | How it got here | Fix npm offers |
+|---|---|---|
+| `effect` 3.22.0 or lower: ReDoS in the compiled regex of `Schema.TemplateLiteral` (GHSA-7589-6fvf-x4pw) | `prisma` > `@prisma/config` > `effect` | `prisma@6.12.0`, a major downgrade |
+| `@prisma/config` 6.13.0 or later | depends on `effect`; no advisory of its own | the same downgrade |
+| `prisma` 6.13.0 or later (the CLI, a direct devDependency) | depends on `@prisma/config`; no advisory of its own | the same downgrade |
+
+The only advisory is in `effect`; the other two are flagged because they depend on it. `npm audit --omit=dev` still lists all three, because `@prisma/client` declares `prisma` as an optional peer dependency, so npm counts it as production even though it is a devDependency here. This is the Prisma CLI used for migrations and `prisma generate`. Whether the running server ever loads `effect` was not verified.
+
+**Why Prisma was not downgraded.** The only fix npm offers moves Prisma from 7.10.1 back a major version to 6.12.0. That would change the whole data layer and its migration tooling (the project uses Prisma 7's `prisma-client` generator and `@prisma/adapter-pg`) to silence an advisory in a package that is two levels down in the CLI's own dependencies. It was not tried, and it was not judged a trade worth making blind. The plan for the quality pass is to look for a newer 7.x release whose `@prisma/config` depends on a fixed `effect`, or to override `effect` to a fixed version and run the full suite and a migration, and otherwise to record the risk in the README.
+
+### Phase 6 caveats
+
+- **Phase 5 CI.** The repository owner reported that the Phase 5 pull request (#8) was merged with CI green. I did not see that run myself. No CI result is recorded here for the Phase 6 branch.
+- **Seed runs by hand.** `npm run seed` was run twice against the test database and with an empty `ADMIN_PASSWORD` (exit code 1 and a clear message). The first run reported "12 already present" because an earlier test run had left demo events in the test database; the database was emptied afterwards. Claude Code has not run the seed against the development or production databases.
+- **A seeded database keeps old names.** The seed never changes an existing event, so a database seeded before the two renames keeps the old names. No such database is recorded here.
+- **The rename commit's reasons.** The message of `d87df61` gives reasons for the two renames ("the events start in winter", "Derby points at a real fixture"). The user asked for the changes without stating a reason; those reasons were Claude Code's own inference.
+- **Examples.** Every JSON success response has an example, and the test for that stays. The cut order lists Swagger examples second, and they were not cut.
+- **Error output.** The CLI prints the error message from the seed. The plain password never reaches the database layer, so it cannot be in a database error, but a database error could in principle contain the password hash.
+- **README items pending:** the seed cannot rotate the admin password; the 10-to-14 bcrypt cost rule and the `NODE_ENV` exception; the npm audit risk if it is not fixed.
