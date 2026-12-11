@@ -24,3 +24,9 @@ export const EVENT_CATEGORIES = [
   'FESTIVAL',
   'OTHER',
 ] as const satisfies readonly EventCategory[];
+
+// If the API gains a category, this stops compiling until the list above has it too. `satisfies`
+// alone only checks that every listed value is valid, not that none is missing.
+type MissingCategory = Exclude<EventCategory, (typeof EVENT_CATEGORIES)[number]>;
+const allCategoriesListed: [MissingCategory] extends [never] ? true : never = true;
+void allCategoriesListed;
