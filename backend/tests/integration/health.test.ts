@@ -1,8 +1,8 @@
 import request from 'supertest';
-import { createApp } from '../../src/app';
-import { createPrismaClient } from '../../src/repositories/prisma/client';
+import { createAppWith, createTestContext } from '../helpers/testApp';
 
-const prisma = createPrismaClient(process.env.DATABASE_URL ?? '');
+const context = createTestContext();
+const { prisma } = context;
 
 afterAll(async () => {
   await prisma.$disconnect();
@@ -10,7 +10,9 @@ afterAll(async () => {
 
 describe('GET /api/health', () => {
   it('returns 200 when the database is reachable', async () => {
-    const app = createApp({ checkDatabase: async () => void (await prisma.$queryRaw`SELECT 1`) });
+    const app = createAppWith(context, {
+      checkDatabase: async () => void (await prisma.$queryRaw`SELECT 1`),
+    });
 
     const response = await request(app).get('/api/health');
 
@@ -19,7 +21,7 @@ describe('GET /api/health', () => {
   });
 
   it('returns 503 without leaking details when the database check fails', async () => {
-    const app = createApp({
+    const app = createAppWith(context, {
       checkDatabase: async () => {
         throw new Error('connect ECONNREFUSED 10.0.0.5:5432');
       },
@@ -35,7 +37,7 @@ describe('GET /api/health', () => {
 });
 
 describe('request pipeline', () => {
-  const app = createApp({ checkDatabase: async () => undefined });
+  const app = createAppWith(context, { checkDatabase: async () => undefined });
 
   it('answers unknown routes with a JSON 404', async () => {
     const response = await request(app).get('/api/does-not-exist');
