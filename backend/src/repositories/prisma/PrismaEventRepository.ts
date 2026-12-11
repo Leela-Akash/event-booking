@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from '../../generated/prisma/client';
-import type { Event } from '../../types/event';
+import { MAX_TOTAL_SEATS, type Event } from '../../types/event';
 import {
   DuplicateEventCodeError,
   EventHasBookingsError,
@@ -130,9 +130,20 @@ export class PrismaEventRepository implements EventRepository {
     });
   }
 
-  // SKELETON: adds nothing. Replaced in the GREEN commit of the add-seats group.
-  async addSeats(): Promise<Event | null> {
-    return null;
+  async addSeats(id: string, seats: number, now: Date): Promise<Event | null> {
+    try {
+      // ONE UPDATE ... RETURNING: "exists, not started, room under the limit" is decided and
+      // applied together. A competing addition waits on the row lock, then re-checks the new
+      // total, so two additions cannot both fit into the same headroom.
+      return await this.prisma.event.update({
+        where: { id, startsAt: { gt: now }, totalSeats: { lte: MAX_TOTAL_SEATS - seats } },
+        data: { totalSeats: { increment: seats }, seatsAvailable: { increment: seats } },
+      });
+    } catch (error) {
+      // No row matched: missing, started, or over the limit. The service says which.
+      if (isRecordNotFound(error)) return null;
+      throw error;
+    }
   }
 
   async hasBookings(id: string): Promise<boolean> {

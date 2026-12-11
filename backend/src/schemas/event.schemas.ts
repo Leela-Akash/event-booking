@@ -55,9 +55,17 @@ export const createEventSchema = z.strictObject({
     .max(MAX_TOTAL_SEATS, `Total seats must be at most ${MAX_TOTAL_SEATS}`),
 });
 
-// SKELETON: accepts any number, even 0, a fraction or an extra key. Replaced by the strict
-// schema (a whole number from 1 to 100000) in the GREEN commit of the add-seats group.
-export const addSeatsSchema = z.object({ seats: z.number() });
+// One addition is capped well below the event limit, so a typo cannot add millions of seats.
+const MAX_SEATS_PER_ADDITION = 100_000;
+
+// Strict: an extra key such as totalSeats or seatsAvailable is a 400, so only `seats` can ever
+// decide how the counts move.
+export const addSeatsSchema = z.strictObject({
+  seats: z
+    .int({ error: 'Seats must be a whole number' })
+    .min(1, 'Add at least 1 seat')
+    .max(MAX_SEATS_PER_ADDITION, `Add at most ${MAX_SEATS_PER_ADDITION} seats at a time`),
+});
 
 // Query strings arrive as text. Only plain digits are accepted, so 1.5, -1, 1e3 and the
 // empty string are refused before any conversion happens.

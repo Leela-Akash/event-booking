@@ -83,9 +83,10 @@ export interface EventRepository {
   restoreSeats(id: string, tickets: number, now: Date, tx?: Tx): Promise<void>;
   /**
    * Adds `seats` to BOTH totalSeats and seatsAvailable in ONE statement, only if the event
-   * starts after `now`. Resolves the updated event, or null if it changed nothing (the event is
-   * missing or has started). Atomic increments, never read-then-write, so simultaneous
-   * additions all count.
+   * starts after `now` and the new total stays within MAX_TOTAL_SEATS. Resolves the updated
+   * event, or null if it changed nothing (the event is missing, has started, or would pass the
+   * limit). Atomic increments checked in the same statement, never read-then-write, so
+   * simultaneous additions all count and two of them cannot together pass the limit.
    */
   addSeats(id: string, seats: number, now: Date): Promise<Event | null>;
   hasBookings(id: string): Promise<boolean>;

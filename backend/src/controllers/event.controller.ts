@@ -8,6 +8,7 @@ export interface EventController {
   create: RequestHandler;
   update: RequestHandler;
   remove: RequestHandler;
+  addSeats: RequestHandler;
   listUpcoming: RequestHandler;
   search: RequestHandler;
   listAll: RequestHandler;
@@ -31,6 +32,10 @@ export function createEventController(service: EventService): EventController {
     remove: async (req, res) => {
       await service.delete(String(req.params.id));
       res.status(204).end();
+    },
+
+    addSeats: async (req, res) => {
+      res.status(200).json({ data: await service.addSeats(String(req.params.id), req.body) });
     },
 
     // validateQuery has replaced req.query with the parsed, typed result.

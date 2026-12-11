@@ -4,6 +4,7 @@ import { requireAdmin } from '../middleware/requireAdmin';
 import { validateBody, validateParams, validateQuery } from '../middleware/validate';
 import { idParamSchema } from '../schemas/common.schemas';
 import {
+  addSeatsSchema,
   createEventSchema,
   listQuerySchema,
   searchQuerySchema,
@@ -31,6 +32,13 @@ export function createEventRouter(
     controller.update,
   );
   router.delete('/:id', requireAdmin, validateParams(idParamSchema), controller.remove);
+  router.post(
+    '/:id/add-seats',
+    requireAdmin,
+    validateParams(idParamSchema),
+    validateBody(addSeatsSchema),
+    controller.addSeats,
+  );
   return router;
 }
 
