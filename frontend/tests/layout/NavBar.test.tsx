@@ -1,5 +1,7 @@
 import { screen, within } from '@testing-library/react';
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useLocation } from 'react-router';
+import { AdminRoute } from '../../src/components/guards/AdminRoute';
+import { ProtectedRoute } from '../../src/components/guards/ProtectedRoute';
 import { AppShell } from '../../src/components/layout/AppShell';
 import { makeAdmin, makeUser } from '../msw/factories';
 import { renderRoutes } from '../utils/renderApp';
@@ -102,5 +104,56 @@ describe('NavBar', () => {
     expect(
       within(screen.getByRole('main')).getByRole('heading', { name: 'Events page' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('NavBar: logging out from a page that needs a session', () => {
+  /** A login page that says where the visitor was trying to go, as the real one will need to. */
+  function LoginProbe() {
+    const state = useLocation().state as { from?: { pathname: string } } | null;
+    return (
+      <div>
+        <h1>Login page</h1>
+        <p>{state?.from ? `came from ${state.from.pathname}` : 'came from nowhere'}</p>
+      </div>
+    );
+  }
+
+  function GuardedRoutes() {
+    return (
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="/login" element={<LoginProbe />} />
+          <Route element={<ProtectedRoute />}>
+            <Route path="/bookings" element={<h1>Bookings page</h1>} />
+          </Route>
+          <Route element={<AdminRoute />}>
+            <Route path="/admin" element={<h1>Admin page</h1>} />
+          </Route>
+        </Route>
+      </Routes>
+    );
+  }
+
+  it.each([
+    ['an administrator on /admin', '/admin', makeAdmin()],
+    ['a user on /bookings', '/bookings', makeUser()],
+  ])(
+    'does not leave %s as the place to return to after logging out',
+    async (_who, route, signedIn) => {
+      seedSession({ user: signedIn });
+      const { user } = renderRoutes(<GuardedRoutes />, { route });
+
+      await user.click(within(nav()).getByRole('button', { name: 'Log out' }));
+
+      expect(await screen.findByRole('heading', { name: 'Login page' })).toBeInTheDocument();
+      expect(screen.getByText('came from nowhere')).toBeInTheDocument();
+    },
+  );
+
+  it('still remembers where a signed-out visitor was going', () => {
+    renderRoutes(<GuardedRoutes />, { route: '/admin' });
+
+    expect(screen.getByText('came from /admin')).toBeInTheDocument();
   });
 });

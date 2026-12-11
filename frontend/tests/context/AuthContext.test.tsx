@@ -30,7 +30,7 @@ function Probe() {
       >
         log in
       </button>
-      <button onClick={auth.logout}>log out</button>
+      <button onClick={() => auth.logout()}>log out</button>
       <button onClick={() => void apiClient.get('/bookings/me').catch(() => undefined)}>
         load bookings
       </button>

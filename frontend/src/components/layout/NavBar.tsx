@@ -1,4 +1,4 @@
-import { Link, NavLink, useNavigate } from 'react-router';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../context/AuthContext';
 import { Wordmark } from '../brand/Wordmark';
 
@@ -10,9 +10,10 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 export function NavBar() {
   const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   function handleLogout() {
-    logout();
+    logout(location.key);
     navigate('/login');
   }
 

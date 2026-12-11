@@ -18,8 +18,14 @@ export interface AuthContextValue {
   isAdmin: boolean;
   /** Set when a session ended on its own, so the login page can say why. */
   sessionNotice: 'expired' | null;
+  /**
+   * The key of the location the user was on when they chose to log out. A guard that is still
+   * on that location does not remember it as somewhere to return to: the next person to log in
+   * on this browser should not land on the previous person's page.
+   */
+  loggedOutAt: string | null;
   login: (email: string, password: string) => Promise<User>;
-  logout: () => void;
+  logout: (leavingLocationKey?: string) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -31,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Read on the first render, so a signed-in user never sees a signed-out flash.
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const [sessionNotice, setSessionNotice] = useState<'expired' | null>(null);
+  const [loggedOutAt, setLoggedOutAt] = useState<string | null>(null);
 
   // Sign the user out at the moment the token stops working.
   useEffect(() => {
@@ -81,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: session !== null,
     isAdmin: session?.user.role === 'ADMIN',
     sessionNotice,
+    loggedOutAt,
     async login(email, password) {
       const result = await authService.login(email, password);
       const next: Session = {
@@ -93,10 +101,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSessionNotice(null);
       return result.user;
     },
-    logout() {
+    logout(leavingLocationKey) {
       clearSession();
       setSession(null);
       setSessionNotice(null);
+      setLoggedOutAt(leavingLocationKey ?? null);
     },
   };
 
