@@ -1,9 +1,8 @@
 import { z } from 'zod';
-import { EVENT_CATEGORIES } from '../types/event';
+import { EVENT_CATEGORIES, MAX_TOTAL_SEATS } from '../types/event';
 
 // Prices are integer paise, capped so that price x 10 tickets fits comfortably in an Int.
 const MAX_PRICE_IN_PAISE = 10_000_000;
-const MAX_TOTAL_SEATS = 1_000_000;
 export const DEFAULT_PAGE_SIZE = 12;
 export const MAX_PAGE_SIZE = 50;
 
