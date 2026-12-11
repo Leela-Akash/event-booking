@@ -17,7 +17,7 @@ Phase 1 (foundation) covers test group T0 of the specification.
 - Not TDD: the Prisma schema, migration, Jest and ESLint configuration, Docker Compose and the server entry point (`bb65267`) were written as infrastructure. The server was smoke-tested by hand.
 - The frontend smoke test checks tooling wiring, not product behaviour.
 - History note: the first commit was amended once, locally and before any push, to add `.gitattributes` and preserve the two blank lines before the trailer (`6d7db21` became `71922f6`). No history has been rewritten since.
-- `.github/workflows/ci.yml` (`75a5fda`) has not run on GitHub yet.
+- `.github/workflows/ci.yml` (`75a5fda`): CI was green (4 checks) on PRs #1 to #4, as reported by the repository owner from GitHub. I did not see those runs myself. PR #5 is not recorded as green yet and will be added once it is.
 
 ## Prisma spike
 
