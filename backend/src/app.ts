@@ -8,8 +8,10 @@ import type { EventController } from './controllers/event.controller';
 import { AppError } from './errors/AppError';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
+import { buildOpenApiDocument } from './openapi/buildOpenApiDocument';
 import { createAuthRouter } from './routes/auth.routes';
 import { createBookingRouter } from './routes/booking.routes';
+import { createDocsRouter } from './routes/docs.routes';
 import { createAdminRouter, createEventRouter } from './routes/event.routes';
 import { createHealthRouter } from './routes/health.routes';
 
@@ -85,6 +87,9 @@ export function createApp(deps: AppDependencies): Express {
   for (const mount of createApiMounts(deps, authLimiter)) {
     app.use(mount.path, ...(mount.guards ?? []), mount.router);
   }
+
+  // Documentation, not an API route, so it is not in the mount table that the drift test reads.
+  app.use('/api/docs', createDocsRouter(buildOpenApiDocument()));
 
   app.use(notFound);
   app.use(errorHandler);
