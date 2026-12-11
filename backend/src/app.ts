@@ -1,12 +1,14 @@
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import type { AuthController } from './controllers/auth.controller';
+import type { EventController } from './controllers/event.controller';
 import { AppError } from './errors/AppError';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
 import { createAuthRouter } from './routes/auth.routes';
+import { createAdminRouter, createEventRouter } from './routes/event.routes';
 import { createHealthRouter } from './routes/health.routes';
 
 export interface SecurityConfig {
@@ -21,6 +23,9 @@ export interface SecurityConfig {
 export interface AppDependencies {
   checkDatabase: () => Promise<void>;
   auth: AuthController;
+  events: EventController;
+  /** Loads the caller from a Bearer token; guards every route that needs a login. */
+  authenticate: RequestHandler;
   security: SecurityConfig;
 }
 
@@ -51,6 +56,8 @@ export function createApp(deps: AppDependencies): Express {
 
   app.use('/api', createHealthRouter(deps.checkDatabase));
   app.use('/api/auth', authLimiter, createAuthRouter(deps.auth));
+  app.use('/api/events', createEventRouter(deps.events, deps.authenticate));
+  app.use('/api/admin', createAdminRouter(deps.events, deps.authenticate));
 
   app.use(notFound);
   app.use(errorHandler);

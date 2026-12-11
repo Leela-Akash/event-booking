@@ -1,0 +1,143 @@
+import { Prisma, type PrismaClient } from '../../generated/prisma/client';
+import type { Event } from '../../types/event';
+import {
+  DuplicateEventCodeError,
+  EventHasBookingsError,
+  type EventChanges,
+  type EventPage,
+  type EventRepository,
+  type EventSearch,
+  type NewEvent,
+} from '../EventRepository';
+
+interface DriverErrorMeta {
+  target?: string | string[];
+  driverAdapterError?: {
+    cause?: { originalCode?: string; constraint?: { index?: string; fields?: string[] } };
+  };
+}
+
+function metaOf(error: unknown): DriverErrorMeta | undefined {
+  return error instanceof Prisma.PrismaClientKnownRequestError
+    ? (error.meta as DriverErrorMeta | undefined)
+    : undefined;
+}
+
+/**
+ * True only for a unique violation on the code column. The pg driver adapter reports the
+ * constraint under driverAdapterError rather than meta.target, so both shapes are read.
+ */
+function isCodeUniqueViolation(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+    return false;
+  }
+  const meta = metaOf(error);
+  const constraint = meta?.driverAdapterError?.cause?.constraint;
+  const target = meta?.target;
+  const names = [
+    ...(Array.isArray(target) ? target : target ? [target] : []),
+    constraint?.index,
+    ...(constraint?.fields ?? []),
+  ];
+  return names.some((name) => typeof name === 'string' && name.includes('code'));
+}
+
+// A booking still references the event. Prisma reports P2003; the SQLSTATE 23503 is the
+// same fact as the driver sees it.
+function isForeignKeyViolation(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  return (
+    error.code === 'P2003' || metaOf(error)?.driverAdapterError?.cause?.originalCode === '23503'
+  );
+}
+
+function isRecordNotFound(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025';
+}
+
+// Prisma's contains passes the text to ILIKE unescaped, so a typed % or _ would act as a
+// wildcard and match everything. A backslash makes each of them an ordinary character.
+function escapeLike(term: string): string {
+  return term.replace(/[\\%_]/g, (character) => `\\${character}`);
+}
+
+function buildWhere({ startsAfter, filters }: EventSearch): Prisma.EventWhereInput {
+  const { name, venue, category, from, to, minPrice, maxPrice } = filters;
+  const startsAt: Prisma.DateTimeFilter = {};
+  if (startsAfter) startsAt.gt = startsAfter;
+  if (from) startsAt.gte = from;
+  if (to) startsAt.lte = to;
+
+  const price: Prisma.IntFilter = {};
+  if (minPrice !== undefined) price.gte = minPrice;
+  if (maxPrice !== undefined) price.lte = maxPrice;
+
+  return {
+    ...(Object.keys(startsAt).length > 0 && { startsAt }),
+    ...(Object.keys(price).length > 0 && { ticketPriceInPaise: price }),
+    ...(category && { category }),
+    ...(name && { name: { contains: escapeLike(name), mode: 'insensitive' } }),
+    ...(venue && { venue: { contains: escapeLike(venue), mode: 'insensitive' } }),
+  };
+}
+
+export class PrismaEventRepository implements EventRepository {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  async create(data: NewEvent): Promise<Event> {
+    try {
+      return await this.prisma.event.create({ data });
+    } catch (error) {
+      if (isCodeUniqueViolation(error)) throw new DuplicateEventCodeError();
+      throw error;
+    }
+  }
+
+  async update(id: string, changes: EventChanges): Promise<Event | null> {
+    try {
+      return await this.prisma.event.update({ where: { id }, data: changes });
+    } catch (error) {
+      if (isRecordNotFound(error)) return null;
+      if (isCodeUniqueViolation(error)) throw new DuplicateEventCodeError();
+      throw error;
+    }
+  }
+
+  async findById(id: string): Promise<Event | null> {
+    return this.prisma.event.findUnique({ where: { id } });
+  }
+
+  async hasBookings(id: string): Promise<boolean> {
+    const booking = await this.prisma.booking.findFirst({
+      where: { eventId: id },
+      select: { id: true },
+    });
+    return booking !== null;
+  }
+
+  async delete(id: string): Promise<void> {
+    try {
+      await this.prisma.event.delete({ where: { id } });
+    } catch (error) {
+      if (isForeignKeyViolation(error)) throw new EventHasBookingsError();
+      // Already gone: the outcome the caller wanted.
+      if (isRecordNotFound(error)) return;
+      throw error;
+    }
+  }
+
+  async search(query: EventSearch): Promise<EventPage> {
+    const where = buildWhere(query);
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.event.findMany({
+        where,
+        // The id breaks ties, so events starting together never move between pages.
+        orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.event.count({ where }),
+    ]);
+    return { items, total };
+  }
+}
