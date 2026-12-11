@@ -32,7 +32,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const TEMPLATES: Template[] = [
   {
     code: 'DEMO-MUM-INDIE-01',
-    name: 'Monsoon Indie Night (Demo)',
+    name: 'Winter Indie Night (Demo)',
     venue: 'Jio World Garden, Mumbai',
     category: 'CONCERT',
     daysAhead: 16,
@@ -82,7 +82,7 @@ const TEMPLATES: Template[] = [
   },
   {
     code: 'DEMO-KOL-FOOTBALL-01',
-    name: 'Kolkata Derby Friendly (Demo)',
+    name: 'Kolkata City Football Cup (Demo)',
     venue: 'Salt Lake Stadium, Kolkata',
     category: 'SPORTS',
     daysAhead: 41,
