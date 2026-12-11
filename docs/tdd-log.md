@@ -219,3 +219,15 @@ Like the Phase 1 amend, and for the same kind of reason: every commit made on th
 | `a2a605b` | `1b34bac` | feat: add the visual language and a development-only style guide |
 | `4517011` | `1255525` | chore: add the Group A skeleton: API client, session store, auth context, guards |
 | `a7d6f7a` | `294f6c0` | test: add Group A tests: API client, session store, auth context, guards, navigation |
+
+### Group A: client, session and route guards (`feat/frontend-foundation`)
+
+| Feature | RED evidence | GREEN evidence | REFACTOR evidence | Related commits |
+|---|---|---|---|---|
+| A. API client, session store, AuthContext, guards, navigation | 82 failed, 8 passed in the 90 new tests (105 in the suite with the harness and App tests). 54 assertion errors and 28 "unable to find element"; no import errors or crashes. The 8 passing are controls a wrong GREEN could break, for example "starts signed out when nothing is stored". | 109 passed, 0 failed; typecheck, lint and the production build pass; no styleguide text in the production bundle. One RED test was wrong and was fixed in the GREEN commit: "cancels the expiry timer" counted fake timers (React keeps one of its own) and now checks the behaviour instead. A negative control (cleanup removed) makes it and the timer-replacement test fail. The App tests changed because `/` now redirects. | none | RED `294f6c0` (tests), skeleton `1255525`, GREEN `61d68ce` |
+
+**Real-backend browser check (Chrome, development servers, the real API with a local seeded database).** Seen: a signed-out visit to `/bookings` goes to `/login` and remembers where it came from; an anonymous request gets 401 `UNAUTHORIZED` without any "expired" state; a regular user opening `/admin` sees "You don't have access to this page", with no Admin link; an administrator reaches `/admin` with the Admin link marked as the current page; three concurrent requests with a tampered token all got 401, the session was cleared, the page moved to `/login` and the navigation became signed-out; Log out clears storage and goes to `/login`. The console had no errors or warnings.
+
+What this check did not cover: the login and register forms (Group B), so the sessions were created by calling the API and saving the result through the app's own session store; the "session expired" message, which is shown by the login page (Group B); and the other-tab logout, which is covered by the tests only.
+
+Two snags, both about the environment and not the code. The backend's development `.env` has no `JWT_SECRET`, so a one-off random secret was passed through the environment for the run (nothing written to disk). A Vite dev server for this project was already running without `VITE_API_URL`, so the check used its own Vite on another port with the API address set, and the backend's allowed origins included that port. Without `VITE_API_URL` the client builds an invalid URL and reports `NETWORK_ERROR`; copying `frontend/.env.example` to `frontend/.env` is the setup step.
