@@ -8,7 +8,7 @@ import {
   SESSION_KEY,
   type Session,
 } from '../services/sessionStore';
-import type { User } from '../services/types';
+import type { RegisterInput, User } from '../services/types';
 
 export interface AuthContextValue {
   /** The signed-in user, or null. */
@@ -25,6 +25,12 @@ export interface AuthContextValue {
    */
   loggedOutAt: string | null;
   login: (email: string, password: string) => Promise<User>;
+  /**
+   * Creates the account, then signs in with the same credentials. Resolves with
+   * `loggedIn: false` if the account was created but signing in failed, so the page can send
+   * the user to log in themselves. A failure to create the account rejects.
+   */
+  register: (input: RegisterInput) => Promise<{ loggedIn: boolean }>;
   logout: (leavingLocationKey?: string) => void;
 }
 
@@ -100,6 +106,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(next);
       setSessionNotice(null);
       return result.user;
+    },
+    // Skeleton: does nothing.
+    async register() {
+      return { loggedIn: false };
     },
     logout(leavingLocationKey) {
       clearSession();

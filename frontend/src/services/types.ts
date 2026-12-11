@@ -30,3 +30,10 @@ export const EVENT_CATEGORIES = [
 type MissingCategory = Exclude<EventCategory, (typeof EVENT_CATEGORIES)[number]>;
 const allCategoriesListed: [MissingCategory] extends [never] ? true : never = true;
 void allCategoriesListed;
+
+/** What the API wants to create an account. There is no role: an account is always a USER. */
+export interface RegisterInput {
+  name: string;
+  email: string;
+  password: string;
+}

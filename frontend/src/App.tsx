@@ -6,7 +6,9 @@ import { ProtectedRoute } from './components/guards/ProtectedRoute';
 import { AppShell } from './components/layout/AppShell';
 import { AuthProvider } from './context/AuthContext';
 import ComingSoonPage from './pages/ComingSoonPage';
+import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
+import RegisterPage from './pages/RegisterPage';
 
 // The style guide exists only in development. `import.meta.env.DEV` is replaced by `false`
 // in a production build, so this import, and the page behind it, never reach the bundle.
@@ -30,8 +32,8 @@ export default function App() {
           <Route element={<AppShell />}>
             <Route index element={<Navigate to="/events" replace />} />
             <Route element={<GuestRoute />}>
-              <Route path="/login" element={<ComingSoonPage title="Log in" group="B" />} />
-              <Route path="/register" element={<ComingSoonPage title="Register" group="B" />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
             </Route>
             <Route element={<ProtectedRoute />}>
               <Route path="/events" element={<ComingSoonPage title="Events" group="C" />} />
