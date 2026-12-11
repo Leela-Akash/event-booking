@@ -54,6 +54,9 @@ describe('MSW harness', () => {
     expect((await fetch(apiUrl('/auth/register'), { method: 'POST' })).status).toBe(201);
   });
 
+  // The next test only means something if this one really installed an override first.
+  let overrideInstalled = false;
+
   it('lets a test override one endpoint with server.use', async () => {
     server.use(
       http.get(apiUrl('/events'), () => failure(500, 'INTERNAL_ERROR', 'Something went wrong')),
@@ -62,9 +65,13 @@ describe('MSW harness', () => {
     expect(
       (await fetch(apiUrl('/events'), { headers: { Authorization: 'Bearer abc' } })).status,
     ).toBe(500);
+    overrideInstalled = true;
   });
 
   it('forgets an override between tests', async () => {
+    // Run on its own this would pass without testing anything, so it says so instead.
+    expect(overrideInstalled, 'this test follows the one that installs the override').toBe(true);
+
     const response = await fetch(apiUrl('/events'), { headers: { Authorization: 'Bearer abc' } });
 
     expect(response.status).toBe(200);

@@ -52,6 +52,23 @@ describe('building requests', () => {
     expect([...onlyRequest(requests).url.searchParams.keys()]).toEqual(['page']);
   });
 
+  it('keeps zero and false in the query, because they are values', async () => {
+    const { requests } = trackRequests();
+    server.use(
+      http.get(apiUrl('/events/search'), () =>
+        HttpResponse.json({ data: [], pagination: makePagination() }),
+      ),
+    );
+
+    await createApiClient().getPage('/events/search', {
+      query: { minPrice: 0, includePast: false },
+    });
+
+    const { searchParams } = onlyRequest(requests).url;
+    expect(searchParams.get('minPrice')).toBe('0');
+    expect(searchParams.get('includePast')).toBe('false');
+  });
+
   it('encodes query values, so characters like & and = cannot split them', async () => {
     const { requests } = trackRequests();
     server.use(
