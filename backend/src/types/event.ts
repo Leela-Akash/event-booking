@@ -10,6 +10,9 @@ export const EVENT_CATEGORIES = [
 
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 
+/** An event never has more seats than this, whether created with them or grown by add-seats. */
+export const MAX_TOTAL_SEATS = 1_000_000;
+
 export interface Event {
   id: string;
   code: string;

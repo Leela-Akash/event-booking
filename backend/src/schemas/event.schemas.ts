@@ -1,9 +1,8 @@
 import { z } from 'zod';
-import { EVENT_CATEGORIES } from '../types/event';
+import { EVENT_CATEGORIES, MAX_TOTAL_SEATS } from '../types/event';
 
 // Prices are integer paise, capped so that price x 10 tickets fits comfortably in an Int.
 const MAX_PRICE_IN_PAISE = 10_000_000;
-const MAX_TOTAL_SEATS = 1_000_000;
 export const DEFAULT_PAGE_SIZE = 12;
 export const MAX_PAGE_SIZE = 50;
 
@@ -54,6 +53,18 @@ export const createEventSchema = z.strictObject({
     .int({ error: 'Total seats must be a whole number' })
     .min(1, 'An event needs at least 1 seat')
     .max(MAX_TOTAL_SEATS, `Total seats must be at most ${MAX_TOTAL_SEATS}`),
+});
+
+// One addition is capped well below the event limit, so a typo cannot add millions of seats.
+const MAX_SEATS_PER_ADDITION = 100_000;
+
+// Strict: an extra key such as totalSeats or seatsAvailable is a 400, so only `seats` can ever
+// decide how the counts move.
+export const addSeatsSchema = z.strictObject({
+  seats: z
+    .int({ error: 'Seats must be a whole number' })
+    .min(1, 'Add at least 1 seat')
+    .max(MAX_SEATS_PER_ADDITION, `Add at most ${MAX_SEATS_PER_ADDITION} seats at a time`),
 });
 
 // Query strings arrive as text. Only plain digits are accepted, so 1.5, -1, 1e3 and the
@@ -115,5 +126,6 @@ export const searchQuerySchema = z
 
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
+export type AddSeatsInput = z.infer<typeof addSeatsSchema>;
 export type ListQuery = z.infer<typeof listQuerySchema>;
 export type SearchQuery = z.infer<typeof searchQuerySchema>;

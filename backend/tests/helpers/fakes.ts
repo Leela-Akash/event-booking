@@ -16,7 +16,7 @@ import {
 import type { Tx, TransactionRunner } from '../../src/repositories/TransactionRunner';
 import type { TokenSigner } from '../../src/services/AuthService';
 import type { Booking, BookingWithEvent } from '../../src/types/booking';
-import type { Event } from '../../src/types/event';
+import { MAX_TOTAL_SEATS, type Event } from '../../src/types/event';
 import type { User } from '../../src/types/user';
 import type { PasswordHasher } from '../../src/utils/passwordHasher';
 
@@ -98,6 +98,9 @@ export class InMemoryEventRepository implements EventRepository {
   readonly deletedIds: string[] = [];
   readonly searches: EventSearch[] = [];
   readonly reservations: Array<{ id: string; tickets: number; now: Date; tx: Tx | undefined }> = [];
+  readonly restorations: Array<{ id: string; tickets: number; now: Date; tx: Tx | undefined }> = [];
+  /** Set to make the next restoreSeats() reject with this error. */
+  failNextRestoreWith: Error | null = null;
   /** What search() returns as its total, so pagination maths can be tested. */
   searchTotal = 0;
   private readonly withBookings = new Set<string>();
@@ -157,7 +160,11 @@ export class InMemoryEventRepository implements EventRepository {
     return event;
   }
 
-  async findById(id: string): Promise<Event | null> {
+  /** Every read by id and the transaction handle it was given, if any. */
+  readonly findByIdCalls: Array<{ id: string; tx: Tx | undefined }> = [];
+
+  async findById(id: string, tx?: Tx): Promise<Event | null> {
+    this.findByIdCalls.push({ id, tx });
     return this.events.find((event) => event.id === id) ?? null;
   }
 
@@ -171,6 +178,45 @@ export class InMemoryEventRepository implements EventRepository {
     }
     event.seatsAvailable -= tickets;
     return true;
+  }
+
+  async restoreSeats(id: string, tickets: number, now: Date, tx?: Tx): Promise<void> {
+    this.calls.push('restore');
+    if (this.failNextRestoreWith) {
+      const error = this.failNextRestoreWith;
+      this.failNextRestoreWith = null;
+      throw error;
+    }
+    this.restorations.push({ id, tickets, now, tx });
+    const event = this.events.find((candidate) => candidate.id === id);
+    if (event) event.seatsAvailable += tickets;
+  }
+
+  readonly additions: Array<{ id: string; seats: number; now: Date }> = [];
+  /** Set to make the next addSeats() change nothing and resolve null, whatever the rule says. */
+  refuseNextAddSeats = false;
+
+  /**
+   * The same conditional rule the SQL applies: the event exists, starts after now, and the new
+   * total would not pass the limit.
+   */
+  async addSeats(id: string, seats: number, now: Date): Promise<Event | null> {
+    this.additions.push({ id, seats, now });
+    if (this.refuseNextAddSeats) {
+      this.refuseNextAddSeats = false;
+      return null;
+    }
+    const event = this.events.find((candidate) => candidate.id === id);
+    if (
+      !event ||
+      event.startsAt.getTime() <= now.getTime() ||
+      event.totalSeats + seats > MAX_TOTAL_SEATS
+    ) {
+      return null;
+    }
+    event.totalSeats += seats;
+    event.seatsAvailable += seats;
+    return event;
   }
 
   async hasBookings(id: string): Promise<boolean> {
@@ -223,6 +269,7 @@ export class InMemoryBookingRepository implements BookingRepository {
   readonly bookings: Array<Booking & { userId: string; eventId: string }> = [];
   readonly created: Array<{ data: NewBooking; tx: Tx | undefined }> = [];
   readonly findByUserCalls: string[] = [];
+  readonly cancellations: Array<{ id: string; userId: string; now: Date; tx: Tx | undefined }> = [];
   /** Set to make the next create() reject with this error. */
   failNextCreateWith: Error | null = null;
 
@@ -230,6 +277,59 @@ export class InMemoryBookingRepository implements BookingRepository {
     private readonly events: InMemoryEventRepository,
     private readonly calls: string[] = [],
   ) {}
+
+  /** Puts a booking straight into the store, as if it had been made earlier. */
+  seed(partial: Pick<Booking, 'userId' | 'eventId'> & Partial<Booking>): Booking {
+    const tickets = partial.tickets ?? 1;
+    const status = partial.status ?? 'CONFIRMED';
+    const booking: Booking = {
+      id: `booking-${this.bookings.length + 1}`,
+      bookingReference: `EB-SEEDED${String(this.bookings.length + 1).padStart(8, '0')}`,
+      tickets,
+      unitPriceInPaise: 49900,
+      totalPriceInPaise: tickets * 49900,
+      status,
+      bookedAt: new Date('2027-01-05T10:00:00.000Z'),
+      cancelledAt: status === 'CANCELLED' ? new Date('2027-01-06T10:00:00.000Z') : null,
+      ...partial,
+    };
+    this.bookings.push(booking);
+    return booking;
+  }
+
+  /** Every read by id and the transaction handle it was given, if any. */
+  readonly findByIdCalls: Array<{ id: string; tx: Tx | undefined }> = [];
+  /** Set to make the next cancelIfConfirmed() change nothing and resolve false, whatever the rule says. */
+  refuseNextCancel = false;
+
+  async findById(id: string, tx?: Tx): Promise<Booking | null> {
+    this.findByIdCalls.push({ id, tx });
+    return this.bookings.find((booking) => booking.id === id) ?? null;
+  }
+
+  /** The same conditional rule the SQL applies: the owner's, still CONFIRMED, event not started. */
+  async cancelIfConfirmed(id: string, userId: string, now: Date, tx?: Tx): Promise<boolean> {
+    this.calls.push('cancel');
+    this.cancellations.push({ id, userId, now, tx });
+    if (this.refuseNextCancel) {
+      this.refuseNextCancel = false;
+      return false;
+    }
+    const booking = this.bookings.find((candidate) => candidate.id === id);
+    const event = this.events.events.find((candidate) => candidate.id === booking?.eventId);
+    if (
+      !booking ||
+      !event ||
+      booking.userId !== userId ||
+      booking.status !== 'CONFIRMED' ||
+      event.startsAt.getTime() <= now.getTime()
+    ) {
+      return false;
+    }
+    booking.status = 'CANCELLED';
+    booking.cancelledAt = now;
+    return true;
+  }
 
   async create(data: NewBooking, tx?: Tx): Promise<Booking> {
     this.calls.push('insert');

@@ -12,6 +12,21 @@ export class PrismaBookingRepository implements BookingRepository {
     return clientFor(this.prisma, tx).booking.create({ data });
   }
 
+  async findById(id: string, tx?: Tx): Promise<Booking | null> {
+    return clientFor(this.prisma, tx).booking.findUnique({ where: { id } });
+  }
+
+  async cancelIfConfirmed(id: string, userId: string, now: Date, tx?: Tx): Promise<boolean> {
+    // ONE statement: owner, still CONFIRMED and event not started are checked and applied
+    // together. A competing cancel waits on the row lock, then re-checks the committed row,
+    // sees CANCELLED and matches nothing, so exactly one caller gets true.
+    const result = await clientFor(this.prisma, tx).booking.updateMany({
+      where: { id, userId, status: 'CONFIRMED', event: { startsAt: { gt: now } } },
+      data: { status: 'CANCELLED', cancelledAt: now },
+    });
+    return result.count === 1;
+  }
+
   async findByUser(userId: string): Promise<BookingWithEvent[]> {
     return this.prisma.booking.findMany({
       where: { userId },

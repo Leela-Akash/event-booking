@@ -21,5 +21,11 @@ export function createBookingRouter(
     controller.book,
   );
   router.get('/bookings/me', authenticate, controller.listMine);
+  router.post(
+    '/bookings/:id/cancel',
+    authenticate,
+    validateParams(idParamSchema),
+    controller.cancel,
+  );
   return router;
 }

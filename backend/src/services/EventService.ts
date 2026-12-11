@@ -7,12 +7,13 @@ import {
   type EventSearch,
 } from '../repositories/EventRepository';
 import type {
+  AddSeatsInput,
   CreateEventInput,
   ListQuery,
   SearchQuery,
   UpdateEventInput,
 } from '../schemas/event.schemas';
-import type { Event } from '../types/event';
+import { MAX_TOTAL_SEATS, type Event } from '../types/event';
 import type { Paginated } from '../types/pagination';
 import type { Clock } from '../utils/clock';
 
@@ -75,6 +76,40 @@ export class EventService {
     } catch (error) {
       throw this.translate(error);
     }
+  }
+
+  async addSeats(id: string, input: AddSeatsInput): Promise<Event> {
+    // Read once, so the update and its diagnosis agree on what "now" is.
+    const now = this.clock();
+
+    // ONE conditional statement: the event exists, has not started, and stays within the seat
+    // limit. Check and change cannot be separated, so simultaneous additions all count and two
+    // of them cannot together pass the limit.
+    const updated = await this.events.addSeats(id, input.seats, now);
+    if (updated) return updated;
+
+    // Nothing changed; say why. Missing first, then started, then the limit.
+    const event = await this.events.findById(id);
+    if (!event) throw eventNotFound();
+    if (event.startsAt.getTime() <= now.getTime()) {
+      throw new AppError(
+        409,
+        'EVENT_STARTED',
+        'This event has already started, so seats can no longer be added',
+      );
+    }
+    if (event.totalSeats + input.seats > MAX_TOTAL_SEATS) {
+      throw new AppError(
+        409,
+        'SEAT_LIMIT_EXCEEDED',
+        `An event can have at most ${MAX_TOTAL_SEATS} seats; this one has ${event.totalSeats}, ` +
+          `so at most ${MAX_TOTAL_SEATS - event.totalSeats} more can be added`,
+      );
+    }
+    // The event exists, is ahead and has room, yet nothing changed. No rule explains that, so
+    // it is a bug or a broken database: a plain Error, which the handler turns into a 500,
+    // never an invented 409 and never a silent success.
+    throw new Error(`Adding seats to event ${id} changed nothing and no rule explains why`);
   }
 
   listUpcoming(query: ListQuery): Promise<Paginated<Event>> {

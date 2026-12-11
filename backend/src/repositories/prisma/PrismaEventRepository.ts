@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from '../../generated/prisma/client';
-import type { Event } from '../../types/event';
+import { MAX_TOTAL_SEATS, type Event } from '../../types/event';
 import {
   DuplicateEventCodeError,
   EventHasBookingsError,
@@ -119,6 +119,31 @@ export class PrismaEventRepository implements EventRepository {
       data: { seatsAvailable: { decrement: tickets }, updatedAt: now },
     });
     return result.count === 1;
+  }
+
+  async restoreSeats(id: string, tickets: number, now: Date, tx?: Tx): Promise<void> {
+    // An atomic increment, never read-then-write, so concurrent cancels on the same event
+    // cannot lose each other's seats. The CHECK seats_available <= total_seats is the backstop.
+    await clientFor(this.prisma, tx).event.update({
+      where: { id },
+      data: { seatsAvailable: { increment: tickets }, updatedAt: now },
+    });
+  }
+
+  async addSeats(id: string, seats: number, now: Date): Promise<Event | null> {
+    try {
+      // ONE UPDATE ... RETURNING: "exists, not started, room under the limit" is decided and
+      // applied together. A competing addition waits on the row lock, then re-checks the new
+      // total, so two additions cannot both fit into the same headroom.
+      return await this.prisma.event.update({
+        where: { id, startsAt: { gt: now }, totalSeats: { lte: MAX_TOTAL_SEATS - seats } },
+        data: { totalSeats: { increment: seats }, seatsAvailable: { increment: seats } },
+      });
+    } catch (error) {
+      // No row matched: missing, started, or over the limit. The service says which.
+      if (isRecordNotFound(error)) return null;
+      throw error;
+    }
   }
 
   async hasBookings(id: string): Promise<boolean> {

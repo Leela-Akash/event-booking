@@ -70,3 +70,53 @@ To show the tests can fail, `reserveSeats` was temporarily replaced by read, che
 - The concurrency tests are verification, not a RED to GREEN cycle. The negative control is the evidence that they can fail.
 - The `pg` pool defaults to 10 connections, so at most 10 requests reach the database at once. The 25-buyer test queues the rest in the pool. The overlap proof uses 6 requests, below that limit, and confirms through `pg_stat_activity` that all 6 waited on the row lock together.
 - The GREEN commit message for BookingService (`b24bc61`) says 21 service tests; the file has 23 after the boundary tests were added, and the 270 unit total is correct. History was not rewritten.
+
+## Phase 5: cancellation and admin seats (T5, T6)
+
+Counts are the "failed / passed" totals recorded in each commit message, or from the runs described. `GET /api/bookings/me` already existed from Phase 4, so its tests were not duplicated.
+
+| Feature | RED evidence | GREEN evidence | REFACTOR evidence | Related commits |
+|---|---|---|---|---|
+| A. `BookingService.cancel` (5.1, 5.2) | 14 failed, 1 passed (the pass is the control "404 for a booking that does not exist"). Three tests were added at review (diagnosis in the same transaction, one clock reading, a loud fallback): 17 failed, 1 passed in the file. | 18 of 18 unit tests pass; full suite 462 | none | skeleton `40ea42f`, RED `e190af9`, extra tests `e88317c`, GREEN `bff1a94` |
+| B. Cancel over HTTP (5.3 to 5.8) | 18 failed, 0 passed. No skeleton for the route, so every request failed on its real assertion: expected 200, received 404; expected `BOOKING_NOT_FOUND`, received `ROUTE_NOT_FOUND`. | 18 of 18 pass | none | style `dedf1a9`, RED `c53a55b`, GREEN `46fcd31` |
+| B. Stronger atomicity test (found by a negative control) | The new test fails against a broken variant: expected 97 seats, received 100. See below. | 19 of 19 in the file, on 3 runs | none | `48ee255` |
+| C. Concurrent cancellation (5.9) | Not RED to GREEN: verification tests that passed on first run, because the conditional cancel already existed. See the negative controls below. | 5 of 5 pass, and 5 of 5 on five repeat runs; full suite 486 at that point | none | `4b5c40a` |
+| D. Add-seats: schema, service, HTTP (6.1 to 6.5) | 33 failed, 15 passed. Failures on values: the schema accepted 0, fractions and extra keys (expected false, received true); the service returned 100 seats instead of 150; the unmounted route gave 404 where 200, 403, 400 and 409 were expected. The 15 passing are controls: 5 accepted quantities, 8 rejections the placeholder schema already made, the service 404, and the 401 guard the events router already had. | see the seat-limit row | none | skeleton `27e9b6c`, RED `08874dc` |
+| D. Seat limit of 1,000,000 | 8 failed, 0 passed before GREEN. The service resolved where a 409 was expected and left 999,990 seats where 1,000,000 was expected; over HTTP the missing route gave 404 where 200 and 409 were expected; the lock test saw 0 blocked requests where 2 were expected. | 56 of 56 across the three add-seats files; full suite 27 suites, 542 tests, `tsc` and lint clean | none | constant `82e6f20`, RED `a3de5bf`, GREEN `6f2713d` |
+
+### Decisions recorded
+
+- **403 became 404 for someone else's booking (the user's decision).** The Phase 1 specification said another user's booking returns 403. In Phase 5 the user changed it: cancelling another user's booking returns 404 `BOOKING_NOT_FOUND`, and admins are included, because cancelling is the owner's action and admin moderation is out of scope. The user's reason: "403 confirms the booking exists". The tests and the code follow this decision, not the original specification.
+- **`BOOKING_ALREADY_CANCELLED` wins over `EVENT_STARTED`**, agreed before group A.
+- **Fallback case:** if the conditional cancel changes nothing and no rule explains why, the service throws a plain `Error` (a 500), not an invented 409. A unit test with a fake that returns false while the booking looks cancellable proves it does not silently succeed. The same rule applies to add-seats.
+- **A started event gives 409 `EVENT_STARTED` for add-seats, decided inside the update statement.**
+- **Seat limit (the user's decision, added after the add-seats RED was approved).** `totalSeats` may never exceed 1,000,000, the same limit as create, enforced in the same `UPDATE` (`WHERE total_seats <= 1,000,000 - seats`) and refused as 409 `SEAT_LIMIT_EXCEEDED`. Without it, repeated add-seats calls could overflow the database `Int`. It was added as its own RED commit (`a3de5bf`), so the first add-seats RED (`08874dc`) does not contain it.
+- **The `MAX_TOTAL_SEATS` move (`82e6f20`) was suggested by Claude Code**, so the create schema and the add-seats rule read one constant. It is a behaviour-neutral chore: the 110 existing event schema and service tests passed unchanged.
+- **No negative control for group D, by the user's decision.** The group C controls were judged enough.
+
+### The atomicity-test gap
+
+The first atomicity test for cancellation (group B) was supposed to prove that the seat restore and the status change live in one transaction. A negative control showed it did not: with `restoreSeats` moved outside the transaction (on the plain client), **all 18 tests still passed**. A failing restore throws on any client and rolls the cancel back anyway, so that test could not tell the difference.
+
+A stronger test was written: the restore succeeds, then a later read fails. Against the broken variant it failed with expected 97 seats, received 100 (the cancel was rolled back but the restore was not); it passes on the correct code. It was added as `48ee255`, and the earlier test was renamed to say what it really proves: "a failing seat restore rolls back the cancel". The broken variant was never committed, and `git diff` on `src` was empty afterwards. The gap existed from `46fcd31` until `48ee255`.
+
+### Negative controls for the concurrency tests (group C)
+
+Both broken variants were temporary, never committed, and reverted (`git diff` on `src` empty, no marker text left).
+
+| Control | Result against the broken variant |
+|---|---|
+| 1. Read, check, then update for the cancel (instead of the conditional update) | 2 failed, 22 passed across the cancel test files. The **overlap test failed deterministically** (all 5 requests returned 200). The plain race test failed on 3 of 4 runs. |
+| 2. `restoreSeats` writing an absolute value instead of an increment | 3 failed, 2 passed on each of 3 runs: lost updates (57 seats instead of 60; 38 instead of 60), and the invariant test failed. |
+
+The plain race test is probabilistic: it can pass by luck against a broken implementation (it did on 1 of 4 runs). The overlap test, which holds the booking row locked and confirms through `pg_stat_activity` that every request is waiting on it, is the reliable proof.
+
+### Phase 5 caveats
+
+- The group C tests, and the add-seats concurrency and seat-limit lock tests, are verification, not RED to GREEN. Group C has two negative controls. Group D has none, so the claim that its concurrency tests can fail is not demonstrated by a control; the 10-concurrent-adds and two-adds-at-the-limit tests each check an exact end state that a read-then-write implementation would miss, but this was not run.
+- The `pg` pool defaults to 10 connections, so at most 10 requests reach the database at once. The cancellation and add-seats overlap tests use fewer than 10 requests.
+- **Logged SQL.** `cancelIfConfirmed` is one `UPDATE bookings … WHERE id AND user_id AND status = CONFIRMED AND EXISTS(SELECT … FROM events WHERE starts_at > now AND event_id matches)`. Prisma emitted the relation filter as a single `EXISTS` subquery inside the one statement, not a separate select. `addSeats` is one `UPDATE events SET total_seats = total_seats + $1, seats_available = seats_available + $2, updated_at = $3 WHERE id = $4 AND starts_at > $5 AND total_seats <= $6 RETURNING …` (checked on a success, an over-the-limit call and a started event). A call that matches no row yields Prisma's `P2025`, which the repository turns into `null`. The scripts that logged these were throwaway and were deleted.
+- **A formatter reformatted an unrelated file (`dedf1a9`).** Running Prettier across `tests/helpers` touched `tests/helpers/safeDatabase.ts`, which had been committed unformatted. Reverting it did not stick: the ECC Stop hook (`stop-format-typecheck.js`) formats and typechecks every TypeScript file edited with Edit or Write at the end of each response, and re-formatted it. The user chose a one-off `style:` commit that formats only that file (whitespace only), so the group B RED commit stays about behaviour.
+- **Commit-message inaccuracy in `82e6f20`.** The message says the Prisma repository and the test fakes read the shared constant. At that commit only the schemas did; the fake adopted it in `a3de5bf` and the repository in `6f2713d`. History was not rewritten.
+- The miscount in `b24bc61` (21 versus 23 service tests) is recorded under the Phase 4 caveats and unchanged.
+- CI: not recorded here for the Phase 5 branch. Whether it is green is for the repository owner to confirm on GitHub.
