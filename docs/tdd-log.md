@@ -233,3 +233,26 @@ Like the Phase 1 amend, and for the same kind of reason: every commit made on th
 What this check did not cover: the login and register forms (Group B), so the sessions were created by calling the API and saving the result through the app's own session store; the "session expired" message, which is shown by the login page (Group B); and the other-tab logout, which is covered by the tests only.
 
 Two snags, both about the environment and not the code. The backend's development `.env` has no `JWT_SECRET`, so a one-off random secret was passed through the environment for the run (nothing written to disk). A Vite dev server for this project was already running without `VITE_API_URL`, so the check used its own Vite on another port with the API address set, and the backend's allowed origins included that port. Without `VITE_API_URL` the client builds an invalid URL and reports `NETWORK_ERROR`; copying `frontend/.env.example` to `frontend/.env` is the setup step.
+
+### Review of `feat/frontend-foundation` (react-reviewer and typescript-reviewer, once, before the PR)
+
+Both agents read the branch and reported 18 findings (0 high, 8 medium, 10 low; the two reports overlapped on one). Each was checked against the code. Every one was real, so every one was fixed, each in its own commit and test first: the new test was seen failing for the intended reason, except where noted as a control. Two findings could not be reproduced by the first test written and needed a better one; one was confirmed only after the second design (see the logout row).
+
+| Finding | Severity | Commit |
+|---|---|---|
+| A late 401 for a replaced token ended the newer session (both reviewers) | medium | `1c33215` |
+| One throwing 401 listener replaced the caller's `ApiError` | low | `1c33215` |
+| Abort or dropped connection while the body was read was reported as "unexpected response"; a non-Error abort reason became a network failure; the old abort test cancelled before any request existed | medium, low | `be6b6b4` |
+| Login reply, pagination and error details were cast, not checked; a reply with no data always said status 200 | medium, low | `a78fcc6` |
+| Blocked or full `localStorage` crashed the first render and lost a successful login | medium | `c1b4937` |
+| A session expiring after about 24.8 days was ended early; a stale "expired" notice survived another tab's login or logout | low | `12bc1ba` |
+| `GuestRoute` ignored the remembered place after login | medium | `7f3c6bd` |
+| Logging out left the page being left as the place to return to (reproduced by a test; the first fix, a self-resetting flag, did not pass it and the linter rejected it; the final one keys it to the location) | medium | `96870f0` |
+| `EVENT_CATEGORIES` could miss a new category with CI green (negative control: deleting `OTHER` fails the typecheck) | medium | `6381b42` |
+| An order-dependent harness test, no test for `0` and `false` in a query, a `findBy` timeout equal to the test timeout | low | `6d3640a` |
+| A missing `VITE_API_URL` was reported as "Could not reach the server" | low | `03e0db7` |
+| No skip link, no focus management on navigation, one title for every page | medium | `45f0dec` |
+
+One more thing the review work showed: a spy left by a failing test leaked into 24 later tests, so spy cleanup moved into the shared `afterEach`. One thing could not be tested through MSW: a connection dropped part-way through a body (MSW turns a broken stream into a truncated one), so that test uses a real local socket that is cut, with a negative control.
+
+After the review: 149 tests pass (two runs in a row), typecheck, lint and the production build pass.
