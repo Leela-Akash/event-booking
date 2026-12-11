@@ -55,6 +55,23 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['/login', null, 'Log in · Event Booking'],
+    ['/events', 'user', 'Events · Event Booking'],
+    ['/admin', 'user', 'No access · Event Booking'],
+    ['/no-such-page', null, 'Page not found · Event Booking'],
+  ])(
+    'titles the tab for %s, so a screen reader and the history list say where you are',
+    (path, who, title) => {
+      if (who) seedSession();
+      window.history.pushState({}, '', path);
+
+      render(<App />);
+
+      expect(document.title).toBe(title);
+    },
+  );
+
   it('never describes the ticket as an entry pass, and labels the stub with the booking reference', async () => {
     window.history.pushState({}, '', '/styleguide');
 

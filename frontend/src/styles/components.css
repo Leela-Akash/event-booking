@@ -197,6 +197,18 @@
     font-style: italic;
   }
 
+  /* ---------- Skip link: off the top of the page until the keyboard reaches it ---------- */
+  .skip-link {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.75rem;
+    z-index: 50;
+    transform: translateY(-300%);
+  }
+  .skip-link:focus {
+    transform: none;
+  }
+
   /* ---------- Rubber stamp ---------- */
   .stamp {
     display: inline-block;

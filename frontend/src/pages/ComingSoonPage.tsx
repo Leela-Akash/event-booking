@@ -1,5 +1,8 @@
+import { usePageTitle } from '../lib/usePageTitle';
+
 /** A stand-in for a page that a later group builds, so the guards and navigation can be run. */
 export default function ComingSoonPage({ title, group }: { title: string; group: string }) {
+  usePageTitle(title);
   return (
     <section className="mx-auto max-w-3xl px-5 py-16">
       <p className="label">Group {group}</p>

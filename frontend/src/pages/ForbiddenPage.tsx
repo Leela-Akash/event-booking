@@ -1,7 +1,9 @@
 import { Link } from 'react-router';
+import { usePageTitle } from '../lib/usePageTitle';
 
 /** Shown to a signed-in user who opens a page meant for administrators. */
 export default function ForbiddenPage() {
+  usePageTitle('No access');
   return (
     <section className="mx-auto max-w-xl px-5 py-16">
       <p className="label">403</p>
