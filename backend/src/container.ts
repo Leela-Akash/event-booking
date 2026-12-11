@@ -41,6 +41,18 @@ export function createContainer({ env, prisma, clock = systemClock }: ContainerO
         await prisma.$queryRaw`SELECT 1`;
       },
       auth: createAuthController(authService),
+      security: {
+        corsOrigins: env.corsOrigins,
+        // The suites make dozens of auth requests from one address, so tests get a high
+        // ceiling; the dedicated rate-limit test builds its own app with a low one.
+        authRateLimit:
+          env.nodeEnv === 'test'
+            ? { windowMs: 60_000, limit: 10_000 }
+            : { windowMs: 15 * 60_000, limit: 10 },
+        // Behind Render's proxy the real client is one hop away. Without this every user
+        // would share the proxy's address, and so share one rate-limit budget.
+        trustProxy: env.nodeEnv === 'production' ? 1 : false,
+      },
     },
     tokens,
     users,
