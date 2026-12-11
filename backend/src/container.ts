@@ -2,14 +2,19 @@ import type { RequestHandler } from 'express';
 import type { AppDependencies } from './app';
 import type { Env } from './config/env';
 import { createAuthController } from './controllers/auth.controller';
+import { createBookingController } from './controllers/booking.controller';
 import { createEventController } from './controllers/event.controller';
 import type { PrismaClient } from './generated/prisma/client';
 import { authenticate } from './middleware/authenticate';
 import type { UserRepository } from './repositories/UserRepository';
+import { PrismaBookingRepository } from './repositories/prisma/PrismaBookingRepository';
 import { PrismaEventRepository } from './repositories/prisma/PrismaEventRepository';
+import { PrismaTransactionRunner } from './repositories/prisma/PrismaTransactionRunner';
 import { PrismaUserRepository } from './repositories/prisma/PrismaUserRepository';
 import { AuthService } from './services/AuthService';
+import { BookingService } from './services/BookingService';
 import { EventService } from './services/EventService';
+import { generateBookingReference } from './utils/bookingReference';
 import { systemClock, type Clock } from './utils/clock';
 import { BcryptPasswordHasher } from './utils/passwordHasher';
 import { TokenService } from './utils/tokenService';
@@ -37,7 +42,15 @@ export function createContainer({ env, prisma, clock = systemClock }: ContainerO
     clock,
   });
   const authService = new AuthService(users, hasher, tokens);
-  const eventService = new EventService(new PrismaEventRepository(prisma), clock);
+  const eventRepository = new PrismaEventRepository(prisma);
+  const eventService = new EventService(eventRepository, clock);
+  const bookingService = new BookingService(
+    eventRepository,
+    new PrismaBookingRepository(prisma),
+    new PrismaTransactionRunner(prisma),
+    clock,
+    () => generateBookingReference(),
+  );
   const requireLogin = authenticate({ tokens, users });
 
   return {
@@ -47,6 +60,7 @@ export function createContainer({ env, prisma, clock = systemClock }: ContainerO
       },
       auth: createAuthController(authService),
       events: createEventController(eventService),
+      bookings: createBookingController(bookingService),
       authenticate: requireLogin,
       security: {
         corsOrigins: env.corsOrigins,

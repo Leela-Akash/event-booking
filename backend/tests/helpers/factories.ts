@@ -64,9 +64,10 @@ export async function insertBooking(
     eventId: string;
     status?: 'CONFIRMED' | 'CANCELLED';
     tickets?: number;
+    bookedAt?: Date;
   },
 ) {
-  const { userId, eventId, status = 'CONFIRMED', tickets = 1 } = options;
+  const { userId, eventId, status = 'CONFIRMED', tickets = 1, bookedAt } = options;
   return prisma.booking.create({
     data: {
       bookingReference: `EB-${randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase()}`,
@@ -76,6 +77,7 @@ export async function insertBooking(
       unitPriceInPaise: 149900,
       totalPriceInPaise: 149900 * tickets,
       status,
+      ...(bookedAt && { bookedAt }),
       cancelledAt: status === 'CANCELLED' ? new Date() : null,
     },
   });

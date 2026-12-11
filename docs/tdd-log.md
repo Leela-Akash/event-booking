@@ -34,8 +34,39 @@ Counts are the "failed / passed" totals recorded in each RED and GREEN commit me
 - Not TDD: the Prisma schema, migration, Jest and ESLint configuration, Docker Compose and the server entry point (`bb65267`) were written as infrastructure. The server was smoke-tested by hand.
 - The frontend smoke test checks tooling wiring, not product behaviour.
 - History note: the first commit was amended once, locally and before any push, to add `.gitattributes` and preserve the two blank lines before the trailer (`6d7db21` became `71922f6`). No history has been rewritten since.
-- `.github/workflows/ci.yml` (`75a5fda`): I have not been shown a GitHub Actions result for any branch, so this log makes no CI claim.
+- `.github/workflows/ci.yml` (`75a5fda`): CI was green on PRs #1 to #4 (4 checks each), #6 and #7, as reported by the repository owner from GitHub. I did not see those runs myself. PR #5 is the pull request for this log's Phase 2 and 3 update and is not recorded as green here.
 
 ## Prisma spike
 
 See `docs/architecture.md` (`d207717`). It is an experiment, not a TDD cycle.
+
+## Phase 4: booking and concurrency (T3, T4)
+
+Counts are the "failed / passed" totals recorded in each commit message. Phase 4 is appended here as its own section so it does not depend on the Phase 2 and 3 rows, which are on `docs/tdd-log-phases-2-3`.
+
+| Feature | RED evidence | GREEN evidence | REFACTOR evidence | Related commits |
+|---|---|---|---|---|
+| Booking CHECK constraints (3.16, 5.10) | 8 failed, 5 passed. The failures are the missing CHECKs: the database accepted rows it should refuse. The 5 passing tests are well-formedness controls. | 13 constraint tests pass, 341 in total | none | RED `12bfacc`, GREEN `a4266e2` |
+| Booking quantity schema and reference (3.1, 3.2) | 18 failed, 22 passed, on wrong values against the skeletons. The passing tests guard against an over-strict GREEN. | 40 tests pass, 247 unit in total | none | skeleton `084d16c`, RED `60506f8`, GREEN `020b2c3` |
+| BookingService (3.3 to 3.5) | 17 failed, 6 passed, on wrong values against the skeleton. Includes the boundary test added at review: booking exactly the seats left succeeds and leaves 0, and one more is refused. | 270 unit in total pass | none | skeleton `66a4d2a`, RED `69dba7a`, GREEN `b24bc61` |
+| Booking over HTTP (3.6 to 3.15) | 32 failed, 1 passed. No skeleton (nothing to stub), so every request reached the 404 handler: expected 201, received 404. 5 of the failures were a `TypeError` on an undefined body instead of "Received: 404". The two no-leak tests first passed vacuously against a 404 body and were rewritten before the commit to assert the real response exists. | 437 tests pass in total, 97.51% lines | none | RED `ff20b79`, GREEN `e90a867` |
+| Concurrent booking (4.2 to 4.4, overlap proof, rollback) | Not RED to GREEN: verification tests that passed on first run, because the atomic `reserveSeats` already existed. See the negative control below. | 6 of 6 pass, and 6 of 6 on five repeat runs. Full suite 443 pass. | none | tests `80415ae` |
+
+### Negative control for the concurrency tests
+
+To show the tests can fail, `reserveSeats` was temporarily replaced by read, check in code, write an absolute value (`seatsAvailable = read - n`), with no artificial delay. Result: **5 failed, 1 passed**. The change was reverted by editing the file back and was never committed; `git diff` on `src` was empty afterwards and the full suite passed again.
+
+| Test | Correct implementation | Read-then-write implementation |
+|---|---|---|
+| 4.2 last seat, two buyers | statuses `[201, 409]` | `[201, 201]` |
+| 4.3, 25 buyers on 10 seats | 10 sold, 15 refused | 25 of 25 sold |
+| 4.4, 4 buyers of 2 tickets on 5 seats | 2 sold, 1 seat left | 4 sold |
+| Mixed quantities on 20 seats (invariant) | `seatsAvailable = totalSeats - confirmed tickets` | 55 tickets sold, `seatsAvailable` 15 where the invariant requires -35 |
+| Overlap proof (6 buyers, row locked) | 6 bookings, 0 seats left | 6 bookings, 5 seats left (the lost update) |
+| Rollback after a reference collision | passes | passes, as expected: it checks the transaction, not the lock |
+
+### Phase 4 caveats
+
+- The concurrency tests are verification, not a RED to GREEN cycle. The negative control is the evidence that they can fail.
+- The `pg` pool defaults to 10 connections, so at most 10 requests reach the database at once. The 25-buyer test queues the rest in the pool. The overlap proof uses 6 requests, below that limit, and confirms through `pg_stat_activity` that all 6 waited on the row lock together.
+- The GREEN commit message for BookingService (`b24bc61`) says 21 service tests; the file has 23 after the boundary tests were added, and the 270 unit total is correct. History was not rewritten.
