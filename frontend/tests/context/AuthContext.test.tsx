@@ -191,16 +191,18 @@ describe('AuthContext: a session that ends on its own', () => {
     expect(storedSession()).toBeNull();
   });
 
-  it('cancels the expiry timer when the page goes away', () => {
+  it('cancels the expiry timer when the page goes away, so it cannot touch storage later', () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    seedSession({ expiresAt: NOW_MS + 60_000 });
+    const session = seedSession({ expiresAt: NOW_MS + 60_000 });
     const { unmount } = renderProbe();
-    expect(vi.getTimerCount()).toBeGreaterThan(0);
 
     unmount();
+    act(() => {
+      vi.advanceTimersByTime(120_000);
+    });
 
-    expect(vi.getTimerCount()).toBe(0);
+    expect(storedSession()).toEqual(session);
   });
 
   it('ends the session, with the same notice, when any request gets a 401', async () => {

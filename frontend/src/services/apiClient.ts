@@ -1,4 +1,6 @@
-import type { Pagination } from './types';
+import { ApiError, NETWORK_ERROR, UNEXPECTED_RESPONSE } from './apiError';
+import { clearSession, getStoredToken, loadSession } from './sessionStore';
+import type { ErrorDetail, Pagination } from './types';
 
 export interface RequestOptions {
   /** Query-string values; undefined, null and empty text are left out. */
@@ -29,16 +31,115 @@ export interface ApiClientConfig {
   baseUrl?: string;
 }
 
-export function createApiClient(config: ApiClientConfig = {}): ApiClient {
-  void config;
-  const nothing = () => Promise.resolve(undefined as never);
+const UNEXPECTED_MESSAGE = 'The server sent an unexpected response. Please try again.';
+const NETWORK_MESSAGE = 'Could not reach the server. Check your connection and try again.';
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The `{ error: { code, message, details? } }` body the API sends, or null if it is not one. */
+function readErrorBody(
+  body: unknown,
+): { code: string; message: string; details?: ErrorDetail[] } | null {
+  if (!isObject(body) || !isObject(body.error)) return null;
+  const { code, message, details } = body.error;
+  if (typeof code !== 'string' || typeof message !== 'string') return null;
   return {
-    get: nothing,
-    getPage: nothing,
-    post: nothing,
-    put: nothing,
-    delete: () => Promise.resolve(),
-    onUnauthorized: () => () => undefined,
+    code,
+    message,
+    ...(Array.isArray(details) ? { details: details as ErrorDetail[] } : {}),
+  };
+}
+
+function buildUrl(baseUrl: string, path: string, query: RequestOptions['query']): string {
+  const url = new URL(`${baseUrl}/api${path}`);
+  for (const [key, value] of Object.entries(query ?? {})) {
+    if (value === undefined || value === null || value === '') continue;
+    url.searchParams.set(key, String(value));
+  }
+  return url.toString();
+}
+
+const unexpected = (status: number) =>
+  new ApiError(status, UNEXPECTED_RESPONSE, UNEXPECTED_MESSAGE);
+
+export function createApiClient(config: ApiClientConfig = {}): ApiClient {
+  const baseUrl = (config.baseUrl ?? import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
+  const listeners = new Set<() => void>();
+
+  /** A 401 always clears the session; listeners hear about it only if there was one to end. */
+  function handleUnauthorized(): void {
+    const hadSession = loadSession() !== null;
+    clearSession();
+    if (hadSession) listeners.forEach((listener) => listener());
+  }
+
+  /** Sends the request and returns the parsed JSON body, or undefined for a 204. */
+  async function send(
+    method: string,
+    path: string,
+    options: RequestOptions = {},
+  ): Promise<unknown> {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    const token = getStoredToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+
+    let response: Response;
+    try {
+      response = await fetch(buildUrl(baseUrl, path, options.query), {
+        method,
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal: options.signal,
+      });
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AbortError') throw error;
+      throw new ApiError(0, NETWORK_ERROR, NETWORK_MESSAGE);
+    }
+
+    if (response.status === 204) return undefined;
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      body = undefined;
+    }
+
+    if (!response.ok) {
+      if (response.status === 401) handleUnauthorized();
+      const failure = readErrorBody(body);
+      if (!failure) throw unexpected(response.status);
+      throw new ApiError(response.status, failure.code, failure.message, failure.details);
+    }
+    return body;
+  }
+
+  async function data<T>(method: string, path: string, options?: RequestOptions): Promise<T> {
+    const body = await send(method, path, options);
+    if (!isObject(body) || !('data' in body)) throw unexpected(200);
+    return body.data as T;
+  }
+
+  return {
+    get: (path, options) => data('GET', path, options),
+    post: (path, options) => data('POST', path, options),
+    put: (path, options) => data('PUT', path, options),
+    async getPage<T>(path: string, options?: RequestOptions): Promise<Page<T>> {
+      const body = await send('GET', path, options);
+      if (!isObject(body) || !Array.isArray(body.data) || !isObject(body.pagination)) {
+        throw unexpected(200);
+      }
+      return { data: body.data as T[], pagination: body.pagination as unknown as Pagination };
+    },
+    async delete(path, options) {
+      await send('DELETE', path, options);
+    },
+    onUnauthorized(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
   };
 }
 

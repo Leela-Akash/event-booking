@@ -39,3 +39,24 @@ to restore seats only when the update changed exactly one row.
 
 **Guard against regression.** This behaviour is an implementation detail of Prisma's query engine, so the
 concurrent-cancellation integration test (5.9) must keep passing after any Prisma upgrade.
+
+## Frontend session: where the token lives, and what that costs
+
+**Decision.** After login the API returns a JWT valid for one hour. The frontend keeps `{ token, user, expiresAt }` as JSON in `localStorage` under one key, `event-booking.session`, and sends the token as `Authorization: Bearer <token>`. `expiresAt` is the login time plus the `expiresIn` the API sent, so the frontend never decodes the JWT.
+
+**The trade-off.** Any script running on the page can read `localStorage`, so a cross-site-scripting (XSS) bug would let an attacker take a token. The alternative, an `httpOnly` cookie, hides the token from scripts, but it needs CSRF protection and `SameSite=None; Secure` cookies because the frontend (Vercel) and the API (Render) are on different sites. Browsers that block third-party cookies break that setup, so the sign-in would fail for those users. For this project the localStorage risk is the smaller one, and it is reduced rather than removed:
+
+- no `dangerouslySetInnerHTML` anywhere; React escapes everything it renders;
+- a Content-Security-Policy header on the Vercel deployment (`script-src 'self'`);
+- a one-hour token life, so a stolen token stops working on its own;
+- the API re-reads the user and role from the database on every request, so a token cannot raise its own role, and a deleted user is refused at once.
+
+**What the frontend does with the session** (all covered by the tests in `frontend/tests`):
+
+- On load, a stored session that is damaged, wrongly shaped or expired is dropped and removed from storage.
+- A timer signs the user out the moment `expiresAt` passes, and the login page can say the session expired.
+- On **any 401** the client clears the stored session. If a session existed it also tells the app, once, even when several requests fail together, and the guards send the user to login. A failed login is also a 401 (`INVALID_CREDENTIALS`), but there is no session to end, so it shows the inline wrong-password error and never an "expired" message.
+- Other statuses (403, 404, 409, 429, 500) never clear the session.
+- Another tab logging in or out is followed through the `storage` event.
+- Logging out only clears the browser. The JWT is stateless, so it is not revoked on the server and simply expires.
+- The role kept in the session decides only which links and pages the UI shows. The API checks the role itself on every request, so the guards are a convenience, not a security boundary.

@@ -1,11 +1,6 @@
+import { apiClient } from './apiClient';
 import type { LoginResult } from './types';
 
 export function login(email: string, password: string): Promise<LoginResult> {
-  void email;
-  void password;
-  return Promise.resolve({
-    token: '',
-    expiresIn: 0,
-    user: { id: '', name: '', email: '', role: 'USER', createdAt: '' },
-  });
+  return apiClient.post<LoginResult>('/auth/login', { body: { email, password } });
 }

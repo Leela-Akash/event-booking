@@ -1,4 +1,13 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { apiClient } from '../services/apiClient';
+import * as authService from '../services/authService';
+import {
+  clearSession,
+  loadSession,
+  saveSession,
+  SESSION_KEY,
+  type Session,
+} from '../services/sessionStore';
 import type { User } from '../services/types';
 
 export interface AuthContextValue {
@@ -13,21 +22,77 @@ export interface AuthContextValue {
   logout: () => void;
 }
 
-const anonymous: AuthContextValue = {
-  user: null,
-  isAuthenticated: false,
-  isAdmin: false,
-  sessionNotice: null,
-  login: () => Promise.resolve({ id: '', name: '', email: '', role: 'USER', createdAt: '' }),
-  logout: () => undefined,
-};
-
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** The longest delay setTimeout accepts; a longer one fires at once. */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  return <AuthContext.Provider value={anonymous}>{children}</AuthContext.Provider>;
+  // Read on the first render, so a signed-in user never sees a signed-out flash.
+  const [session, setSession] = useState<Session | null>(() => loadSession());
+  const [sessionNotice, setSessionNotice] = useState<'expired' | null>(null);
+
+  // Sign the user out at the moment the token stops working.
+  useEffect(() => {
+    if (!session) return;
+    const wait = Math.min(Math.max(session.expiresAt - Date.now(), 0), MAX_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      clearSession();
+      setSession(null);
+      setSessionNotice('expired');
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [session]);
+
+  // A 401 from any request has already cleared storage; follow it.
+  useEffect(
+    () =>
+      apiClient.onUnauthorized(() => {
+        setSession(null);
+        setSessionNotice('expired');
+      }),
+    [],
+  );
+
+  // Another tab logged in or out: follow what it left in storage.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== SESSION_KEY) return;
+      setSession(loadSession());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  const value: AuthContextValue = {
+    user: session?.user ?? null,
+    isAuthenticated: session !== null,
+    isAdmin: session?.user.role === 'ADMIN',
+    sessionNotice,
+    async login(email, password) {
+      const result = await authService.login(email, password);
+      const next: Session = {
+        token: result.token,
+        user: result.user,
+        expiresAt: Date.now() + result.expiresIn * 1000,
+      };
+      saveSession(next);
+      setSession(next);
+      setSessionNotice(null);
+      return result.user;
+    },
+    logout() {
+      clearSession();
+      setSession(null);
+      setSessionNotice(null);
+    },
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {
-  return useContext(AuthContext) ?? anonymous;
+  const value = useContext(AuthContext);
+  if (!value) throw new Error('useAuth must be used inside an AuthProvider');
+  return value;
 }
