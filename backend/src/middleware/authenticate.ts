@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import { AppError } from '../errors/AppError';
 import type { UserRepository } from '../repositories/UserRepository';
 import type { PublicUser } from '../types/user';
+import { toPublicUser } from '../utils/publicUser';
 import type { TokenClaims } from '../utils/tokenService';
 
 declare module 'express-serve-static-core' {
@@ -35,13 +36,7 @@ export function authenticate(deps: AuthenticateDependencies): RequestHandler {
     if (!user) {
       throw new AppError(401, 'UNAUTHORIZED', 'Invalid or expired token');
     }
-    return {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      createdAt: user.createdAt,
-    };
+    return toPublicUser(user);
   }
 
   // The two-argument form of then() keeps a failure inside next() from calling next twice.

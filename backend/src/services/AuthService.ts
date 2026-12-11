@@ -4,6 +4,7 @@ import { DuplicateEmailError, type UserRepository } from '../repositories/UserRe
 import type { LoginInput, RegisterInput } from '../schemas/auth.schemas';
 import type { PublicUser, User } from '../types/user';
 import type { PasswordHasher } from '../utils/passwordHasher';
+import { toPublicUser } from '../utils/publicUser';
 
 /** What AuthService needs from the token module; TokenService will satisfy it. */
 export interface TokenSigner {
@@ -14,17 +15,6 @@ export interface LoginResult {
   token: string;
   expiresIn: number;
   user: PublicUser;
-}
-
-// Allow-list: a column added to User later is never exposed unless it is added here.
-function toPublicUser(user: User): PublicUser {
-  return {
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    createdAt: user.createdAt,
-  };
 }
 
 // The schemas already normalise, but the service is also called directly (seed, tests).
