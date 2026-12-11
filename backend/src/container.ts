@@ -40,7 +40,7 @@ export function createContainer({ env, prisma, clock = systemClock }: ContainerO
       checkDatabase: async () => {
         await prisma.$queryRaw`SELECT 1`;
       },
-      auth: createAuthController(authService, users),
+      auth: createAuthController(authService),
     },
     tokens,
     users,
