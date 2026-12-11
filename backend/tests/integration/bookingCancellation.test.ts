@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
+import { createBookingController } from '../../src/controllers/booking.controller';
+import { PrismaBookingRepository } from '../../src/repositories/prisma/PrismaBookingRepository';
+import { PrismaEventRepository } from '../../src/repositories/prisma/PrismaEventRepository';
+import { PrismaTransactionRunner } from '../../src/repositories/prisma/PrismaTransactionRunner';
+import { BookingService } from '../../src/services/BookingService';
+import { generateBookingReference } from '../../src/utils/bookingReference';
+import { systemClock } from '../../src/utils/clock';
 import {
   createUserWithToken,
   hoursFromNow,
@@ -7,9 +14,18 @@ import {
   insertEvent,
   type TestUser,
 } from '../helpers/factories';
-import { createTestContext, resetDatabase } from '../helpers/testApp';
+import { createAppWith, createTestContext, resetDatabase } from '../helpers/testApp';
 
-const { prisma, app, container } = createTestContext();
+const context = createTestContext();
+const { prisma, app, container } = context;
+
+// Fails on the read that follows a successful seat restore, so the restore has to be undone
+// together with the cancel.
+class ReadFailsAfterRestoreEventRepository extends PrismaEventRepository {
+  override async findById(): Promise<never> {
+    throw new Error('read failed after the seats were restored');
+  }
+}
 
 let user: TestUser;
 let other: TestUser;
@@ -302,7 +318,7 @@ describe('after a cancellation (T5 5.8)', () => {
 });
 
 describe('cancelling and restoring seats are one transaction (T5 5.1)', () => {
-  it('leaves the booking CONFIRMED when the database refuses the seat restore', async () => {
+  it('a failing seat restore rolls back the cancel', async () => {
     // A state that cannot arise through the API: a CONFIRMED booking of 3 tickets on an event
     // that already shows every seat free. Giving the 3 seats back would push seats_available
     // past total_seats, which the CHECK constraint forbids, so the restore fails.
@@ -322,5 +338,35 @@ describe('cancelling and restoring seats are one transaction (T5 5.1)', () => {
     // The cancellation was rolled back together with the failed restore.
     expect(await bookingRow(booking.id)).toMatchObject({ status: 'CONFIRMED', cancelledAt: null });
     expect(await seatsOf(event.id)).toBe(10);
+  });
+
+  it('a failure after the seats were restored rolls the restore back too', async () => {
+    // The restore succeeds, then a later read fails. If the restore had run outside the
+    // transaction it would already be committed: the booking would be CONFIRMED yet its seats
+    // free. The test above cannot see that, because there the restore itself throws.
+    const event = await insertEvent(prisma, { totalSeats: 100, seatsAvailable: 100 });
+    const booked = await bookTickets(user.token, event.id, 3);
+    const failingApp = createAppWith(context, {
+      bookings: createBookingController(
+        new BookingService(
+          new ReadFailsAfterRestoreEventRepository(prisma),
+          new PrismaBookingRepository(prisma),
+          new PrismaTransactionRunner(prisma),
+          systemClock,
+          () => generateBookingReference(),
+        ),
+      ),
+    });
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const response = await request(failingApp)
+      .post(`/api/bookings/${booked.id}/cancel`)
+      .set('Authorization', `Bearer ${user.token}`);
+    logged.mockRestore();
+
+    expect(response.status).toBe(500);
+    expect(await bookingRow(booked.id)).toMatchObject({ status: 'CONFIRMED', cancelledAt: null });
+    // Still 97 left, not 100: the restore was rolled back with the cancel.
+    expect(await seatsOf(event.id)).toBe(97);
   });
 });
