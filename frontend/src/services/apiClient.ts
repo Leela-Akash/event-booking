@@ -60,6 +60,11 @@ function buildUrl(baseUrl: string, path: string, query: RequestOptions['query'])
   return url.toString();
 }
 
+/** True when the caller cancelled the request, whatever reason they gave. */
+function wasAborted(error: unknown, signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true || (error instanceof Error && error.name === 'AbortError');
+}
+
 const unexpected = (status: number) =>
   new ApiError(status, UNEXPECTED_RESPONSE, UNEXPECTED_MESSAGE);
 
@@ -105,7 +110,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
         signal: options.signal,
       });
     } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') throw error;
+      if (wasAborted(error, options.signal)) throw error;
       throw new ApiError(0, NETWORK_ERROR, NETWORK_MESSAGE);
     }
 
@@ -114,7 +119,10 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     let body: unknown;
     try {
       body = await response.json();
-    } catch {
+    } catch (error) {
+      if (wasAborted(error, options.signal)) throw error;
+      // Text that is not JSON is a wrong reply; anything else means the connection broke mid-body.
+      if (!(error instanceof SyntaxError)) throw new ApiError(0, NETWORK_ERROR, NETWORK_MESSAGE);
       body = undefined;
     }
 

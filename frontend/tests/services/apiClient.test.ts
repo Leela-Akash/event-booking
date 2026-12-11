@@ -1,4 +1,6 @@
-import { delay, http, HttpResponse } from 'msw';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { delay, http, HttpResponse, passthrough } from 'msw';
 import { createApiClient } from '../../src/services/apiClient';
 import { ApiError, NETWORK_ERROR, UNEXPECTED_RESPONSE } from '../../src/services/apiError';
 import { apiUrl, failure, unauthorized } from '../msw/handlers';
@@ -309,6 +311,100 @@ describe('failures', () => {
     expect(error).toMatchObject({ name: 'AbortError' });
     expect(listener).not.toHaveBeenCalled();
     expect(storedSession()).not.toBeNull();
+  });
+});
+
+describe('interruptions part-way through a request', () => {
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const encoder = new TextEncoder();
+
+  /** A reply whose headers arrive at once but whose body never finishes, until it is cut. */
+  const unfinishedBody = (onStart?: (controller: ReadableStreamDefaultController) => void) =>
+    http.get(
+      apiUrl('/events'),
+      () =>
+        new HttpResponse(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(encoder.encode('{"data":['));
+              onStart?.(controller);
+            },
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
+
+  it('rejects as an abort when the request is cancelled while the body is still arriving', async () => {
+    server.use(unfinishedBody());
+    seedSession();
+    const client = createApiClient();
+    const listener = vi.fn();
+    client.onUnauthorized(listener);
+    const controller = new AbortController();
+
+    const pending = rejection(client.getPage('/events', { signal: controller.signal }));
+    await sleep(50);
+    controller.abort();
+    const error = await pending;
+
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ name: 'AbortError' });
+    expect(listener).not.toHaveBeenCalled();
+    expect(storedSession()).not.toBeNull();
+  });
+
+  it('rejects as an abort when the request is cancelled while still waiting for the reply', async () => {
+    server.use(
+      http.get(apiUrl('/events'), async () => {
+        await delay(300);
+        return HttpResponse.json({ data: [], pagination: makePagination() });
+      }),
+    );
+    const controller = new AbortController();
+
+    const pending = rejection(createApiClient().getPage('/events', { signal: controller.signal }));
+    await sleep(30);
+    controller.abort();
+    const error = await pending;
+
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ name: 'AbortError' });
+  });
+
+  it('passes an abort through even when it was given a reason that is not an error', async () => {
+    server.use(unfinishedBody());
+    const controller = new AbortController();
+
+    const pending = rejection(createApiClient().getPage('/events', { signal: controller.signal }));
+    await sleep(30);
+    controller.abort('the page was closed');
+    const error = await pending;
+
+    expect(error).not.toBeInstanceOf(ApiError);
+  });
+
+  it('reports a connection that drops while the body is arriving as a network failure', async () => {
+    // MSW would turn a broken stream into a truncated body, which reads as bad JSON. A real
+    // browser throws a network error instead, so this one uses a real local socket that is cut.
+    const dropper = createServer((_request, response) => {
+      response.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '1000' });
+      response.write('{"data":[');
+      setTimeout(() => response.destroy(), 20);
+    });
+    await new Promise<void>((resolve) => dropper.listen(0, '127.0.0.1', resolve));
+    const { port } = dropper.address() as AddressInfo;
+    const origin = `http://127.0.0.1:${port}`;
+    server.use(http.get(`${origin}/api/events`, () => passthrough()));
+
+    try {
+      const error = await rejection(createApiClient({ baseUrl: origin }).getPage('/events'));
+
+      expect(error).toBeInstanceOf(ApiError);
+      expect(error).toMatchObject({ status: 0, code: NETWORK_ERROR });
+    } finally {
+      dropper.closeAllConnections();
+      await new Promise((resolve) => dropper.close(resolve));
+    }
   });
 });
 
