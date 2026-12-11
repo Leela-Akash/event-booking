@@ -58,11 +58,6 @@ describe('events CHECK constraints (T2 2.1)', () => {
         { totalSeats: 0, seatsAvailable: 0 },
         'events_total_seats_positive',
       ],
-      [
-        'negative total seats',
-        { totalSeats: -5, seatsAvailable: 0 },
-        'events_total_seats_positive',
-      ],
       ['negative seats available', { seatsAvailable: -1 }, 'events_seats_available_non_negative'],
       [
         'more seats available than exist',
@@ -74,6 +69,20 @@ describe('events CHECK constraints (T2 2.1)', () => {
       await expect(databaseError(insertEvent(row).insert)).resolves.toEqual({
         code: CHECK_VIOLATION,
         message: expect.stringContaining(constraint),
+      });
+    });
+
+    // A negative total cannot isolate one rule: there is no valid seats_available for it, so
+    // it always breaks several, and PostgreSQL names whichever it evaluates first. The
+    // zero-total case above isolates events_total_seats_positive.
+    it('refuses negative total seats, whichever of the seat rules it trips first', async () => {
+      await expect(
+        databaseError(insertEvent({ totalSeats: -5, seatsAvailable: 0 }).insert),
+      ).resolves.toEqual({
+        code: CHECK_VIOLATION,
+        message: expect.stringMatching(
+          /events_(total_seats_positive|seats_available_within_total|seats_available_non_negative)/,
+        ),
       });
     });
   });
