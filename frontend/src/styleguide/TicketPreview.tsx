@@ -32,7 +32,7 @@ export function TicketPreview({ status }: { status: 'CONFIRMED' | 'CANCELLED' })
               {category.label}
             </Tag>
             <Tag tone="ink" className="ticket__admit">
-              Admit 2
+              2 tickets
             </Tag>
           </div>
 
@@ -69,9 +69,10 @@ export function TicketPreview({ status }: { status: 'CONFIRMED' | 'CANCELLED' })
 
         <div className="ticket__stub">
           <div className="ticket__qr">
+            {/* White, not a palette colour, on purpose: a QR reader needs the most contrast it can get. */}
             <QRCodeSVG value={REFERENCE} size={112} level="M" fgColor="#1b1511" bgColor="#ffffff" />
           </div>
-          <p className="ticket__serial">{cancelled ? 'Void' : 'Scan at entry'}</p>
+          <p className="ticket__serial">{cancelled ? 'Void' : 'Booking ref'}</p>
         </div>
       </div>
 

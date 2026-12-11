@@ -32,6 +32,7 @@
   --color-maroon: #6c1f2d;
   --color-kesari: #d4691a;
   --color-stone: #5b5249;
+  --color-voided: #e4dcc8; /* a cancelled ticket's card-stock; ink-2 on it is 7.1:1 */
 
   --font-display: 'Fraunces Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-sans: 'Instrument Sans Variable', 'Segoe UI', sans-serif;

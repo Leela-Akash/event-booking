@@ -7,6 +7,7 @@ import { Stamp } from '../components/brand/Stamp';
 import { Button } from '../components/ui/Button';
 import { Tag } from '../components/ui/Tag';
 import { CATEGORY_STYLE } from '../lib/categories';
+import type { EventCategory } from '../services/types';
 
 export type PreviewState = 'available' | 'low' | 'soldout' | 'started';
 
@@ -22,8 +23,14 @@ const COPY: Record<PreviewState, { filled: number; seats: string; action: string
  * before any behaviour exists. The real card is built test-first in Group C from the same
  * classes and brand parts.
  */
-export function EventCardPreview({ state }: { state: PreviewState }) {
-  const category = CATEGORY_STYLE.CONCERT;
+export function EventCardPreview({
+  state,
+  kind = 'CONCERT',
+}: {
+  state: PreviewState;
+  kind?: EventCategory;
+}) {
+  const category = CATEGORY_STYLE[kind];
   const copy = COPY[state];
   const closed = state === 'soldout' || state === 'started';
 

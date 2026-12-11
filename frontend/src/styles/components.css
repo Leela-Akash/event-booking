@@ -249,8 +249,9 @@
     inset: 0;
     width: 100%;
     height: 100%;
-    --print-1: rgb(251 245 230 / 0.55);
-    --print-2: rgb(233 164 22 / 0.7);
+    /* Quiet on purpose: the date tile, the ribbon and the stamps must be the loudest things here. */
+    --print-1: rgb(251 245 230 / 0.26);
+    --print-2: rgb(233 164 22 / 0.3);
   }
   .poster__cat {
     position: absolute;
@@ -443,8 +444,8 @@
     overflow: hidden;
     background: var(--cat, var(--color-stone));
     border-bottom: 1px solid rgb(27 21 17 / 0.6);
-    --print-1: rgb(251 245 230 / 0.55);
-    --print-2: rgb(233 164 22 / 0.7);
+    --print-1: rgb(251 245 230 / 0.26);
+    --print-2: rgb(233 164 22 / 0.3);
   }
   .ticket__band-label {
     position: absolute;
@@ -517,6 +518,7 @@
   }
   .ticket__qr {
     padding: 0.55rem;
+    /* Pure white on purpose, not a palette colour: a QR reader needs the most contrast it can get. */
     background: #fff;
     border: 1px solid var(--color-ink);
     line-height: 0;
@@ -582,13 +584,14 @@
 
   /* A cancelled ticket: desaturated, struck through, with a stamp across it. */
   .ticket[data-status='CANCELLED'] .ticket__paper {
-    background: #e4dcc8;
+    background: var(--color-voided);
   }
   .ticket[data-status='CANCELLED'] .ticket__band {
     filter: grayscale(1) contrast(0.85);
   }
-  .ticket[data-status='CANCELLED'] .ticket__title,
-  .ticket[data-status='CANCELLED'] .ticket__ref {
+  /* Only the event name is struck through. The booking reference stays plain and readable, because
+     it is what you quote to get help with a cancelled booking. The QR is voided below. */
+  .ticket[data-status='CANCELLED'] .ticket__title {
     text-decoration: line-through;
     text-decoration-thickness: 2px;
   }

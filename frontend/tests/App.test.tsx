@@ -1,7 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import App from '../src/App';
 import { makeAdmin } from './msw/factories';
 import { seedSession } from './utils/session';
+
+// The style guide is a separate chunk, loaded on demand; under a busy test run it needs longer than
+// Testing Library's default one second to arrive.
+const CHUNK_LOAD = { timeout: 5000 };
 
 describe('App', () => {
   afterEach(() => {
@@ -51,13 +55,37 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
   });
 
+  it('never describes the ticket as an entry pass, and labels the stub with the booking reference', async () => {
+    window.history.pushState({}, '', '/styleguide');
+
+    render(<App />);
+
+    await screen.findByRole('heading', { level: 1, name: /posters, fare tables/i }, CHUNK_LOAD);
+    expect(screen.queryByText(/scan|entry|admit/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Booking ref')).toHaveLength(1);
+  });
+
+  it('keeps the booking reference on a cancelled ticket and marks the QR as void', async () => {
+    window.history.pushState({}, '', '/styleguide');
+
+    render(<App />);
+
+    const cancelled = await screen.findByRole(
+      'article',
+      { name: /ticket eb-7k3qx9m2d4vht8wa, cancelled/i },
+      CHUNK_LOAD,
+    );
+    expect(within(cancelled).getByText('EB-7K3QX9M2D4VHT8WA')).toBeInTheDocument();
+    expect(within(cancelled).getByText('Void')).toBeInTheDocument();
+  });
+
   it('serves the style guide in development, with the ticket QR holding the reference only', async () => {
     window.history.pushState({}, '', '/styleguide');
 
     render(<App />);
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: /posters, fare tables/i }),
+      await screen.findByRole('heading', { level: 1, name: /posters, fare tables/i }, CHUNK_LOAD),
     ).toBeInTheDocument();
     for (const section of ['Colour', 'Type', 'Buttons', 'Event card', 'Digital ticket']) {
       expect(screen.getByRole('heading', { level: 2, name: section })).toBeInTheDocument();

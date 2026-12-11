@@ -24,6 +24,7 @@ const SWATCHES: { name: string; token: string; hex: string; note: string }[] = [
   { name: 'Maroon', token: 'maroon', hex: '#6C1F2D', note: 'theatre' },
   { name: 'Kesari', token: 'kesari', hex: '#D4691A', note: 'festival' },
   { name: 'Stone', token: 'stone', hex: '#5B5249', note: 'other' },
+  { name: 'Voided', token: 'voided', hex: '#E4DCC8', note: 'a cancelled ticket' },
 ];
 
 const ICONS: IconName[] = [
@@ -78,7 +79,7 @@ export default function StyleguidePage() {
       </p>
 
       <Section no="01" title="Colour">
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-7">
           {SWATCHES.map((swatch) => (
             <li key={swatch.token} className="border-[1.5px] border-ink bg-cream">
               <div
@@ -133,6 +134,10 @@ export default function StyleguidePage() {
               ['Body', 'Instrument Sans 400–600 · 1rem / 1.5'],
               ['Label', 'IBM Plex Mono 500 · 0.6875rem · caps · +0.12em'],
               ['Numerals', 'lining and tabular for prices and countdowns'],
+              [
+                'Countdown',
+                'short on cards: 2d 4h · 11h 20m · 45m. Long in dialogs: 2 days 4 hours · 11 hours 20 minutes · 45 minutes. Two largest units only.',
+              ],
             ].map(([term, text]) => (
               <div
                 key={term}
@@ -212,7 +217,7 @@ export default function StyleguidePage() {
             <Icon name="check" size={12} /> Confirmed
           </Tag>
           <Tag tone="sindoor">Almost gone</Tag>
-          <Tag tone="ink">Admit 2</Tag>
+          <Tag tone="ink">2 tickets</Tag>
           <Tag tone="void">Cancelled</Tag>
         </div>
         <div className="mt-8 flex flex-wrap items-center gap-8">
@@ -239,7 +244,7 @@ export default function StyleguidePage() {
             return (
               <li key={category} className="border-[1.5px] border-ink bg-cream">
                 <div
-                  className="relative h-28 border-b-[1.5px] border-ink [--print-1:rgb(251_245_230/0.55)] [--print-2:rgb(233_164_22/0.7)]"
+                  className="relative h-28 border-b-[1.5px] border-ink [--print-1:rgb(251_245_230/0.26)] [--print-2:rgb(233_164_22/0.3)]"
                   style={{ background: style.color }}
                 >
                   <BlockPrint kind={style.pattern} className="absolute inset-0 h-full w-full" />
@@ -253,8 +258,15 @@ export default function StyleguidePage() {
         </ul>
         <p className="mt-3 max-w-xl text-sm text-ink-2">
           Each pattern is printed twice, the second pass in turmeric and a hair off register, the
-          way a hand-block print never quite lines up.
+          way a hand-block print never quite lines up. They are printed quietly, so the date tile,
+          the countdown ribbon and the stamps are always the loudest things on a card.
         </p>
+        <p className="label mb-4 mt-10">The SOLD OUT stamp on every print</p>
+        <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
+          {EVENT_CATEGORIES.map((category) => (
+            <EventCardPreview key={category} state="soldout" kind={category} />
+          ))}
+        </div>
       </Section>
 
       <Section no="07" title="Event card">

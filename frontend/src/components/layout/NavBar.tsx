@@ -3,7 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Wordmark } from '../brand/Wordmark';
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `px-1 py-2 text-[0.9375rem] font-semibold decoration-[2px] underline-offset-[0.4em] hover:underline ${
+  `inline-flex min-h-10 items-center px-1 text-[0.9375rem] font-semibold decoration-[2px] underline-offset-[0.4em] hover:underline ${
     isActive ? 'underline decoration-turmeric' : ''
   }`;
 
