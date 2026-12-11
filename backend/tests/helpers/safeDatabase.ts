@@ -14,13 +14,9 @@ export function assertSafeTestDatabase(databaseUrl: string): void {
 
   const databaseName = decodeURIComponent(url.pathname.replace(/^\//, ''));
   if (!databaseName.endsWith('_test')) {
-    throw new Error(
-      `Refusing to run tests: database name "${databaseName}" must end in "_test".`,
-    );
+    throw new Error(`Refusing to run tests: database name "${databaseName}" must end in "_test".`);
   }
   if (!SAFE_HOSTS.has(url.hostname)) {
-    throw new Error(
-      `Refusing to run tests: host "${url.hostname}" is not a local or CI host.`,
-    );
+    throw new Error(`Refusing to run tests: host "${url.hostname}" is not a local or CI host.`);
   }
 }
