@@ -1,1 +1,97 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/fraunces/opsz.css';
+@import '@fontsource-variable/instrument-sans/index.css';
+@import '@fontsource/ibm-plex-mono/400.css';
+@import '@fontsource/ibm-plex-mono/500.css';
+@import './styles/components.css';
+
+/*
+ * Design tokens. The look is a printed festival poster and a railway ticket: kraft paper,
+ * one black ink, and a few flat block-print dyes. The Tailwind default palette is reset so
+ * nothing outside this list can leak into the interface.
+ */
+@theme {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* Paper and ink */
+  --color-paper: #f0e5cb; /* the page: kraft */
+  --color-cream: #fbf5e6; /* cards and fields */
+  --color-buff: #f5e3ae; /* ticket card-stock */
+  --color-ink: #1b1511; /* the one black */
+  --color-ink-2: #4d4238; /* secondary text; 7.8:1 on paper */
+  --color-rule: #c9b78f; /* hairlines on paper */
+
+  /* Dyes */
+  --color-turmeric: #e9a416; /* the primary action */
+  --color-turmeric-deep: #8a5600; /* turmeric as text; 5.6:1 on cream */
+  --color-sindoor: #bd3520; /* danger, low stock, CANCELLED */
+  --color-neel: #25396b; /* indigo dye, flat only */
+  --color-peacock: #1d5c48;
+  --color-maroon: #6c1f2d;
+  --color-kesari: #d4691a;
+  --color-stone: #5b5249;
+
+  --font-display: 'Fraunces Variable', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-sans: 'Instrument Sans Variable', 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Cascadia Mono', Consolas, monospace;
+
+  --radius-ticket: 2px;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100dvh;
+    line-height: 1.5;
+    /* A faint paper grain, drawn by the browser so there is no image to download. */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .1 0 0 0 .5 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    font-variant-numeric: lining-nums;
+    letter-spacing: -0.015em;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: var(--color-turmeric);
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
