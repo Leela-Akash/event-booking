@@ -1,9 +1,19 @@
 import {
+  DuplicateEventCodeError,
+  EventHasBookingsError,
+  type EventChanges,
+  type EventPage,
+  type EventRepository,
+  type EventSearch,
+  type NewEvent,
+} from '../../src/repositories/EventRepository';
+import {
   DuplicateEmailError,
   type NewUser,
   type UserRepository,
 } from '../../src/repositories/UserRepository';
 import type { TokenSigner } from '../../src/services/AuthService';
+import type { Event } from '../../src/types/event';
 import type { User } from '../../src/types/user';
 import type { PasswordHasher } from '../../src/utils/passwordHasher';
 
@@ -70,6 +80,99 @@ export class InMemoryUserRepository implements UserRepository {
   remove(id: string): void {
     const index = this.users.findIndex((user) => user.id === id);
     if (index >= 0) this.users.splice(index, 1);
+  }
+}
+
+/**
+ * In-memory EventRepository. It enforces code uniqueness like the database does, and records
+ * what the service asked for. Search filtering is not simulated: that is the real repository's
+ * job and is tested against PostgreSQL.
+ */
+export class InMemoryEventRepository implements EventRepository {
+  readonly events: Event[] = [];
+  readonly created: NewEvent[] = [];
+  readonly updates: Array<{ id: string; changes: EventChanges }> = [];
+  readonly deletedIds: string[] = [];
+  readonly searches: EventSearch[] = [];
+  /** What search() returns as its total, so pagination maths can be tested. */
+  searchTotal = 0;
+  private readonly withBookings = new Set<string>();
+  failNextDeleteWith: Error | null = null;
+  failNextUpdateWith: Error | null = null;
+
+  /** Puts an event straight into the store, as if it already existed. */
+  seed(partial: Partial<Event> = {}): Event {
+    const at = new Date('2027-01-01T00:00:00.000Z');
+    const event: Event = {
+      id: `event-${this.events.length + 1}`,
+      code: `CODE-${this.events.length + 1}`,
+      name: 'Rock Night',
+      venue: 'Jio World Garden',
+      category: 'CONCERT',
+      startsAt: new Date('2027-06-01T12:00:00.000Z'),
+      ticketPriceInPaise: 149900,
+      totalSeats: 100,
+      seatsAvailable: 100,
+      createdAt: at,
+      updatedAt: at,
+      ...partial,
+    };
+    this.events.push(event);
+    return event;
+  }
+
+  /** Makes hasBookings(id) true and delete(id) reject, like the foreign key does. */
+  giveBooking(eventId: string): void {
+    this.withBookings.add(eventId);
+  }
+
+  async create(data: NewEvent): Promise<Event> {
+    if (this.events.some((event) => event.code === data.code)) {
+      throw new DuplicateEventCodeError();
+    }
+    this.created.push(data);
+    return this.seed(data);
+  }
+
+  async update(id: string, changes: EventChanges): Promise<Event | null> {
+    if (this.failNextUpdateWith) {
+      const error = this.failNextUpdateWith;
+      this.failNextUpdateWith = null;
+      throw error;
+    }
+    const event = this.events.find((candidate) => candidate.id === id);
+    if (!event) return null;
+    if (this.events.some((other) => other.id !== id && other.code === changes.code)) {
+      throw new DuplicateEventCodeError();
+    }
+    this.updates.push({ id, changes });
+    Object.assign(event, changes);
+    return event;
+  }
+
+  async findById(id: string): Promise<Event | null> {
+    return this.events.find((event) => event.id === id) ?? null;
+  }
+
+  async hasBookings(id: string): Promise<boolean> {
+    return this.withBookings.has(id);
+  }
+
+  async delete(id: string): Promise<void> {
+    if (this.failNextDeleteWith) {
+      const error = this.failNextDeleteWith;
+      this.failNextDeleteWith = null;
+      throw error;
+    }
+    if (this.withBookings.has(id)) throw new EventHasBookingsError();
+    this.deletedIds.push(id);
+    const index = this.events.findIndex((event) => event.id === id);
+    if (index >= 0) this.events.splice(index, 1);
+  }
+
+  async search(query: EventSearch): Promise<EventPage> {
+    this.searches.push(query);
+    return { items: [...this.events], total: this.searchTotal };
   }
 }
 
