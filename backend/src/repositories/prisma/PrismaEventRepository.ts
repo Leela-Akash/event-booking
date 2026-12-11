@@ -130,6 +130,11 @@ export class PrismaEventRepository implements EventRepository {
     });
   }
 
+  // SKELETON: adds nothing. Replaced in the GREEN commit of the add-seats group.
+  async addSeats(): Promise<Event | null> {
+    return null;
+  }
+
   async hasBookings(id: string): Promise<boolean> {
     const booking = await this.prisma.booking.findFirst({
       where: { eventId: id },

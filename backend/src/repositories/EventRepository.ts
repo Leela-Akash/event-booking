@@ -81,6 +81,13 @@ export interface EventRepository {
    * was cancelled by the conditional update, so a booking's seats are restored at most once.
    */
   restoreSeats(id: string, tickets: number, now: Date, tx?: Tx): Promise<void>;
+  /**
+   * Adds `seats` to BOTH totalSeats and seatsAvailable in ONE statement, only if the event
+   * starts after `now`. Resolves the updated event, or null if it changed nothing (the event is
+   * missing or has started). Atomic increments, never read-then-write, so simultaneous
+   * additions all count.
+   */
+  addSeats(id: string, seats: number, now: Date): Promise<Event | null>;
   hasBookings(id: string): Promise<boolean>;
   /** Rejects with EventHasBookingsError if a booking exists. */
   delete(id: string): Promise<void>;

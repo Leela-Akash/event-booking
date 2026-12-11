@@ -7,6 +7,7 @@ import {
   type EventSearch,
 } from '../repositories/EventRepository';
 import type {
+  AddSeatsInput,
   CreateEventInput,
   ListQuery,
   SearchQuery,
@@ -75,6 +76,15 @@ export class EventService {
     } catch (error) {
       throw this.translate(error);
     }
+  }
+
+  // SKELETON: returns the event untouched. It adds no seats and does not check that the event
+  // has not started. Replaced in the GREEN commit of the add-seats group.
+  async addSeats(id: string, input: AddSeatsInput): Promise<Event> {
+    void input;
+    const event = await this.events.findById(id);
+    if (!event) throw eventNotFound();
+    return event;
   }
 
   listUpcoming(query: ListQuery): Promise<Paginated<Event>> {

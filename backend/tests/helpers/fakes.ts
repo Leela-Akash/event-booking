@@ -192,6 +192,24 @@ export class InMemoryEventRepository implements EventRepository {
     if (event) event.seatsAvailable += tickets;
   }
 
+  readonly additions: Array<{ id: string; seats: number; now: Date }> = [];
+  /** Set to make the next addSeats() change nothing and resolve null, whatever the rule says. */
+  refuseNextAddSeats = false;
+
+  /** The same conditional rule the SQL applies: the event exists and starts after now. */
+  async addSeats(id: string, seats: number, now: Date): Promise<Event | null> {
+    this.additions.push({ id, seats, now });
+    if (this.refuseNextAddSeats) {
+      this.refuseNextAddSeats = false;
+      return null;
+    }
+    const event = this.events.find((candidate) => candidate.id === id);
+    if (!event || event.startsAt.getTime() <= now.getTime()) return null;
+    event.totalSeats += seats;
+    event.seatsAvailable += seats;
+    return event;
+  }
+
   async hasBookings(id: string): Promise<boolean> {
     return this.withBookings.has(id);
   }
