@@ -33,8 +33,48 @@ describe('parseSeedConfig accepts (12.1)', () => {
   });
 
   it('reads the bcrypt cost from BCRYPT_ROUNDS, and defaults to 12', () => {
-    expect(parseSeedConfig({ ...valid, BCRYPT_ROUNDS: '4' }).bcryptRounds).toBe(4);
+    expect(parseSeedConfig({ ...valid, BCRYPT_ROUNDS: '11' }).bcryptRounds).toBe(11);
     expect(parseSeedConfig(valid).bcryptRounds).toBe(12);
+  });
+});
+
+describe('parseSeedConfig bcrypt cost: 10 to 14, or lower only in test (12.1)', () => {
+  it.each(['10', '12', '14'])('accepts %s outside the test environment', (rounds) => {
+    const config = parseSeedConfig({ ...valid, NODE_ENV: 'production', BCRYPT_ROUNDS: rounds });
+
+    expect(config.bcryptRounds).toBe(Number(rounds));
+  });
+
+  it.each([
+    ['unset', undefined],
+    ['development', 'development'],
+    ['production', 'production'],
+  ])('rejects a cost below 10 when NODE_ENV is %s, saying why', (_label, nodeEnv) => {
+    for (const rounds of ['4', '9']) {
+      expect(() => parseSeedConfig({ ...valid, NODE_ENV: nodeEnv, BCRYPT_ROUNDS: rounds })).toThrow(
+        /BCRYPT_ROUNDS.*at least 10/,
+      );
+    }
+  });
+
+  it('allows a cost below 10 only when NODE_ENV is "test"', () => {
+    const config = parseSeedConfig({ ...valid, NODE_ENV: 'test', BCRYPT_ROUNDS: '4' });
+
+    expect(config.bcryptRounds).toBe(4);
+  });
+
+  it.each(['15', '31', '100'])('rejects %s in every environment: seeding would hang', (rounds) => {
+    for (const nodeEnv of [undefined, 'test', 'production']) {
+      expect(() => parseSeedConfig({ ...valid, NODE_ENV: nodeEnv, BCRYPT_ROUNDS: rounds })).toThrow(
+        /BCRYPT_ROUNDS.*at most 14/,
+      );
+    }
+  });
+
+  it('keeps the default of 12 whatever NODE_ENV is', () => {
+    for (const nodeEnv of [undefined, 'test', 'development', 'production']) {
+      expect(parseSeedConfig({ ...valid, NODE_ENV: nodeEnv }).bcryptRounds).toBe(12);
+    }
   });
 });
 

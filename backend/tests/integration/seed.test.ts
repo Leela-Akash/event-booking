@@ -14,7 +14,13 @@ const { prisma, app, container } = createTestContext();
 const NOW = new Date();
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PASSWORD = 'SeedAdmin123';
-const env = { ADMIN_EMAIL: 'admin@example.com', ADMIN_PASSWORD: PASSWORD, BCRYPT_ROUNDS: '4' };
+// A cost of 4 is allowed only because NODE_ENV is "test"; it keeps bcrypt fast in the suite.
+const env = {
+  NODE_ENV: 'test',
+  ADMIN_EMAIL: 'admin@example.com',
+  ADMIN_PASSWORD: PASSWORD,
+  BCRYPT_ROUNDS: '4',
+};
 
 function seed(overrides: NodeJS.ProcessEnv = {}, at: Date = NOW, client: PrismaClient = prisma) {
   return runSeed({ prisma: client, env: { ...env, ...overrides }, clock: () => at });
