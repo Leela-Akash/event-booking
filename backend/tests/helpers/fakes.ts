@@ -16,7 +16,7 @@ import {
 import type { Tx, TransactionRunner } from '../../src/repositories/TransactionRunner';
 import type { TokenSigner } from '../../src/services/AuthService';
 import type { Booking, BookingWithEvent } from '../../src/types/booking';
-import type { Event } from '../../src/types/event';
+import { MAX_TOTAL_SEATS, type Event } from '../../src/types/event';
 import type { User } from '../../src/types/user';
 import type { PasswordHasher } from '../../src/utils/passwordHasher';
 
@@ -196,7 +196,10 @@ export class InMemoryEventRepository implements EventRepository {
   /** Set to make the next addSeats() change nothing and resolve null, whatever the rule says. */
   refuseNextAddSeats = false;
 
-  /** The same conditional rule the SQL applies: the event exists and starts after now. */
+  /**
+   * The same conditional rule the SQL applies: the event exists, starts after now, and the new
+   * total would not pass the limit.
+   */
   async addSeats(id: string, seats: number, now: Date): Promise<Event | null> {
     this.additions.push({ id, seats, now });
     if (this.refuseNextAddSeats) {
@@ -204,7 +207,13 @@ export class InMemoryEventRepository implements EventRepository {
       return null;
     }
     const event = this.events.find((candidate) => candidate.id === id);
-    if (!event || event.startsAt.getTime() <= now.getTime()) return null;
+    if (
+      !event ||
+      event.startsAt.getTime() <= now.getTime() ||
+      event.totalSeats + seats > MAX_TOTAL_SEATS
+    ) {
+      return null;
+    }
     event.totalSeats += seats;
     event.seatsAvailable += seats;
     return event;

@@ -112,6 +112,87 @@ describe('POST /api/events/:id/add-seats by an admin (T6 6.3)', () => {
   });
 });
 
+describe('POST /api/events/:id/add-seats seat limit of 1,000,000 (T6)', () => {
+  it('lets an event reach exactly 1,000,000 seats', async () => {
+    const event = await insertEvent(prisma, { totalSeats: 999_950, seatsAvailable: 999_950 });
+
+    const response = await addSeats(admin.token, event.id, { seats: 50 });
+
+    expect(response.status).toBe(200);
+    expect(await seatsOf(event.id)).toEqual({ totalSeats: 1_000_000, seatsAvailable: 1_000_000 });
+  });
+
+  it('answers 409 SEAT_LIMIT_EXCEEDED for one seat over the limit, and changes nothing', async () => {
+    const event = await insertEvent(prisma, { totalSeats: 999_950, seatsAvailable: 999_900 });
+
+    const response = await addSeats(admin.token, event.id, { seats: 51 });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SEAT_LIMIT_EXCEEDED');
+    expect(await seatsOf(event.id)).toEqual({ totalSeats: 999_950, seatsAvailable: 999_900 });
+  });
+
+  it('refuses any addition to an event that is already at the limit', async () => {
+    const event = await insertEvent(prisma, { totalSeats: 1_000_000, seatsAvailable: 1_000_000 });
+
+    const response = await addSeats(admin.token, event.id, { seats: 1 });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('SEAT_LIMIT_EXCEEDED');
+    expect(await seatsOf(event.id)).toEqual({ totalSeats: 1_000_000, seatsAvailable: 1_000_000 });
+  });
+
+  it('lets only one of two simultaneous additions through when together they pass the limit', async () => {
+    // Headroom is 50. Each addition of 30 fits alone; both together would make 1,000,010.
+    const event = await insertEvent(prisma, { totalSeats: 999_950, seatsAvailable: 999_950 });
+
+    // Hold the event row locked, so both requests are provably in flight at the same moment.
+    let release!: () => void;
+    const mayRelease = new Promise<void>((resolve) => (release = resolve));
+    let lockTaken!: () => void;
+    const locked = new Promise<void>((resolve) => (lockTaken = resolve));
+    const holder = prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM events WHERE id = ${event.id} FOR UPDATE`;
+        lockTaken();
+        await mayRelease;
+      },
+      { timeout: 30_000, maxWait: 10_000 },
+    );
+    await locked;
+
+    let settled = false;
+    const pending = Promise.all([
+      addSeats(admin.token, event.id, { seats: 30 }),
+      addSeats(admin.token, event.id, { seats: 30 }),
+    ]).finally(() => {
+      settled = true;
+    });
+
+    // Ask PostgreSQL itself how many backends are waiting on a lock right now.
+    let blocked = 0;
+    const deadline = Date.now() + 15_000;
+    while (blocked < 2 && !settled && Date.now() < deadline) {
+      const [row] = await prisma.$queryRaw<Array<{ blocked: number }>>`
+        SELECT count(*)::int AS blocked FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      blocked = row?.blocked ?? 0;
+      if (blocked < 2) await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+
+    release();
+    await holder;
+    const responses = await pending;
+
+    expect(blocked).toBe(2);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+    const refused = responses.find((response) => response.status === 409);
+    expect(refused?.body.error.code).toBe('SEAT_LIMIT_EXCEEDED');
+    // Exactly one addition of 30 landed: never 1,000,010.
+    expect(await seatsOf(event.id)).toEqual({ totalSeats: 999_980, seatsAvailable: 999_980 });
+  });
+});
+
 describe('POST /api/events/:id/add-seats access (T6 6.4)', () => {
   it('answers 403 FORBIDDEN to a USER, and changes nothing', async () => {
     const event = await insertEvent(prisma, { totalSeats: 100, seatsAvailable: 40 });

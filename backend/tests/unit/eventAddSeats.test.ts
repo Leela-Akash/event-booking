@@ -100,3 +100,52 @@ describe('EventService.addSeats refusals (T6 6.2)', () => {
     expect(event.seatsAvailable).toBe(40);
   });
 });
+
+describe('EventService.addSeats seat limit of 1,000,000 (T6)', () => {
+  it('lets an event reach exactly 1,000,000 seats', async () => {
+    const { repository, service } = setup();
+    const event = repository.seed({ totalSeats: 999_990, seatsAvailable: 500, startsAt: LATER });
+
+    const updated = await service.addSeats(event.id, { seats: 10 });
+
+    expect(updated.totalSeats).toBe(1_000_000);
+    expect(updated.seatsAvailable).toBe(510);
+  });
+
+  it('answers 409 SEAT_LIMIT_EXCEEDED for one seat over the limit, and changes nothing', async () => {
+    const { repository, service } = setup();
+    const event = repository.seed({ totalSeats: 999_995, seatsAvailable: 500, startsAt: LATER });
+
+    await expect(service.addSeats(event.id, { seats: 6 })).rejects.toMatchObject({
+      status: 409,
+      code: 'SEAT_LIMIT_EXCEEDED',
+    });
+
+    expect(event.totalSeats).toBe(999_995);
+    expect(event.seatsAvailable).toBe(500);
+  });
+
+  it('refuses any addition to an event that is already at the limit', async () => {
+    const { repository, service } = setup();
+    const event = repository.seed({ totalSeats: 1_000_000, seatsAvailable: 0, startsAt: LATER });
+
+    await expect(service.addSeats(event.id, { seats: 1 })).rejects.toMatchObject({
+      status: 409,
+      code: 'SEAT_LIMIT_EXCEEDED',
+    });
+  });
+
+  it('reports EVENT_STARTED, not the limit, when the event has started and is also over it', async () => {
+    const { repository, service } = setup();
+    const event = repository.seed({
+      totalSeats: 1_000_000,
+      seatsAvailable: 0,
+      startsAt: new Date(NOW.getTime() - 60_000),
+    });
+
+    await expect(service.addSeats(event.id, { seats: 1 })).rejects.toMatchObject({
+      status: 409,
+      code: 'EVENT_STARTED',
+    });
+  });
+});
