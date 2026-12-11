@@ -107,6 +107,11 @@ export class PrismaEventRepository implements EventRepository {
     return this.prisma.event.findUnique({ where: { id } });
   }
 
+  // SKELETON: reserves nothing. Replaced in the GREEN commit of the booking HTTP group.
+  async reserveSeats(): Promise<boolean> {
+    return false;
+  }
+
   async hasBookings(id: string): Promise<boolean> {
     const booking = await this.prisma.booking.findFirst({
       where: { eventId: id },
