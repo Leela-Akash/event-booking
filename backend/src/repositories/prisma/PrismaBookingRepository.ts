@@ -12,6 +12,16 @@ export class PrismaBookingRepository implements BookingRepository {
     return clientFor(this.prisma, tx).booking.create({ data });
   }
 
+  // SKELETON: finds nothing. Replaced in the GREEN commit of the cancellation HTTP group.
+  async findById(): Promise<Booking | null> {
+    return null;
+  }
+
+  // SKELETON: cancels nothing. Replaced in the GREEN commit of the cancellation HTTP group.
+  async cancelIfConfirmed(): Promise<boolean> {
+    return false;
+  }
+
   async findByUser(userId: string): Promise<BookingWithEvent[]> {
     return this.prisma.booking.findMany({
       where: { userId },

@@ -98,6 +98,9 @@ export class InMemoryEventRepository implements EventRepository {
   readonly deletedIds: string[] = [];
   readonly searches: EventSearch[] = [];
   readonly reservations: Array<{ id: string; tickets: number; now: Date; tx: Tx | undefined }> = [];
+  readonly restorations: Array<{ id: string; tickets: number; now: Date; tx: Tx | undefined }> = [];
+  /** Set to make the next restoreSeats() reject with this error. */
+  failNextRestoreWith: Error | null = null;
   /** What search() returns as its total, so pagination maths can be tested. */
   searchTotal = 0;
   private readonly withBookings = new Set<string>();
@@ -173,6 +176,18 @@ export class InMemoryEventRepository implements EventRepository {
     return true;
   }
 
+  async restoreSeats(id: string, tickets: number, now: Date, tx?: Tx): Promise<void> {
+    this.calls.push('restore');
+    if (this.failNextRestoreWith) {
+      const error = this.failNextRestoreWith;
+      this.failNextRestoreWith = null;
+      throw error;
+    }
+    this.restorations.push({ id, tickets, now, tx });
+    const event = this.events.find((candidate) => candidate.id === id);
+    if (event) event.seatsAvailable += tickets;
+  }
+
   async hasBookings(id: string): Promise<boolean> {
     return this.withBookings.has(id);
   }
@@ -223,6 +238,7 @@ export class InMemoryBookingRepository implements BookingRepository {
   readonly bookings: Array<Booking & { userId: string; eventId: string }> = [];
   readonly created: Array<{ data: NewBooking; tx: Tx | undefined }> = [];
   readonly findByUserCalls: string[] = [];
+  readonly cancellations: Array<{ id: string; userId: string; now: Date; tx: Tx | undefined }> = [];
   /** Set to make the next create() reject with this error. */
   failNextCreateWith: Error | null = null;
 
@@ -230,6 +246,49 @@ export class InMemoryBookingRepository implements BookingRepository {
     private readonly events: InMemoryEventRepository,
     private readonly calls: string[] = [],
   ) {}
+
+  /** Puts a booking straight into the store, as if it had been made earlier. */
+  seed(partial: Pick<Booking, 'userId' | 'eventId'> & Partial<Booking>): Booking {
+    const tickets = partial.tickets ?? 1;
+    const status = partial.status ?? 'CONFIRMED';
+    const booking: Booking = {
+      id: `booking-${this.bookings.length + 1}`,
+      bookingReference: `EB-SEEDED${String(this.bookings.length + 1).padStart(8, '0')}`,
+      tickets,
+      unitPriceInPaise: 49900,
+      totalPriceInPaise: tickets * 49900,
+      status,
+      bookedAt: new Date('2027-01-05T10:00:00.000Z'),
+      cancelledAt: status === 'CANCELLED' ? new Date('2027-01-06T10:00:00.000Z') : null,
+      ...partial,
+    };
+    this.bookings.push(booking);
+    return booking;
+  }
+
+  async findById(id: string): Promise<Booking | null> {
+    return this.bookings.find((booking) => booking.id === id) ?? null;
+  }
+
+  /** The same conditional rule the SQL applies: the owner's, still CONFIRMED, event not started. */
+  async cancelIfConfirmed(id: string, userId: string, now: Date, tx?: Tx): Promise<boolean> {
+    this.calls.push('cancel');
+    this.cancellations.push({ id, userId, now, tx });
+    const booking = this.bookings.find((candidate) => candidate.id === id);
+    const event = this.events.events.find((candidate) => candidate.id === booking?.eventId);
+    if (
+      !booking ||
+      !event ||
+      booking.userId !== userId ||
+      booking.status !== 'CONFIRMED' ||
+      event.startsAt.getTime() <= now.getTime()
+    ) {
+      return false;
+    }
+    booking.status = 'CANCELLED';
+    booking.cancelledAt = now;
+    return true;
+  }
 
   async create(data: NewBooking, tx?: Tx): Promise<Booking> {
     this.calls.push('insert');

@@ -74,6 +74,21 @@ export class BookingService {
     });
   }
 
+  // SKELETON: returns the booking untouched. It cancels nothing, restores no seats and does not
+  // check the owner. Replaced in the GREEN commit of the BookingService cancellation group.
+  async cancel(userId: string, bookingId: string): Promise<BookingWithEvent> {
+    void userId;
+    const booking = await this.bookings.findById(bookingId);
+    if (!booking) {
+      throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+    }
+    const event = await this.events.findById(booking.eventId);
+    if (!event) {
+      throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+    }
+    return viewOf(booking, event);
+  }
+
   listMine(userId: string): Promise<BookingWithEvent[]> {
     return this.bookings.findByUser(userId);
   }

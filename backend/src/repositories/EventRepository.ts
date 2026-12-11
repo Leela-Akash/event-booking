@@ -76,6 +76,11 @@ export interface EventRepository {
    * seat.
    */
   reserveSeats(id: string, tickets: number, now: Date, tx?: Tx): Promise<boolean>;
+  /**
+   * Gives `tickets` seats back with an atomic increment. Callers do this only after a booking
+   * was cancelled by the conditional update, so a booking's seats are restored at most once.
+   */
+  restoreSeats(id: string, tickets: number, now: Date, tx?: Tx): Promise<void>;
   hasBookings(id: string): Promise<boolean>;
   /** Rejects with EventHasBookingsError if a booking exists. */
   delete(id: string): Promise<void>;

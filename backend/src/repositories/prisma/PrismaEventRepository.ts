@@ -121,6 +121,11 @@ export class PrismaEventRepository implements EventRepository {
     return result.count === 1;
   }
 
+  // SKELETON: restores nothing. Replaced in the GREEN commit of the cancellation HTTP group.
+  async restoreSeats(): Promise<void> {
+    return;
+  }
+
   async hasBookings(id: string): Promise<boolean> {
     const booking = await this.prisma.booking.findFirst({
       where: { eventId: id },
