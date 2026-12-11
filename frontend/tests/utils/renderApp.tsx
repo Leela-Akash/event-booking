@@ -8,7 +8,10 @@ import { AuthProvider } from '../../src/context/AuthContext';
  * Renders routes the way the app does: a router, then the auth provider. Sign a user in
  * first with seedSession(). The returned `user` is a userEvent instance for real clicks.
  */
-export function renderRoutes(routes: ReactNode, { route = '/' }: { route?: string } = {}) {
+export function renderRoutes(
+  routes: ReactNode,
+  { route = '/' }: { route?: string | { pathname: string; state?: unknown } } = {},
+) {
   const user = userEvent.setup();
   const view = render(
     <MemoryRouter initialEntries={[route]}>

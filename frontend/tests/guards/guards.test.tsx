@@ -153,6 +153,28 @@ describe('GuestRoute', () => {
     expect(screen.getByText('Events page')).toBeInTheDocument();
     expect(screen.queryByText('Register page')).not.toBeInTheDocument();
   });
+
+  it('sends a user who has just signed in back to where they were going', () => {
+    seedSession({ user: makeAdmin() });
+
+    renderRoutes(<AppRoutes />, {
+      route: { pathname: '/register', state: { from: { pathname: '/admin', search: '' } } },
+    });
+
+    expect(screen.getByText('Admin page')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['text', 'https://elsewhere.example/'],
+    ['an address on another site', { pathname: '//elsewhere.example/admin' }],
+    ['no path', {}],
+  ])('goes to the events when the remembered place is %s', (_what, from) => {
+    seedSession({ user: makeAdmin() });
+
+    renderRoutes(<AppRoutes />, { route: { pathname: '/register', state: { from } } });
+
+    expect(screen.getByText('Events page')).toBeInTheDocument();
+  });
 });
 
 describe('links in the no-access page', () => {
