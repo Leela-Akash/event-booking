@@ -1,4 +1,5 @@
 import type { Event, EventCategory } from '../types/event';
+import type { Tx } from './TransactionRunner';
 
 export interface NewEvent {
   code: string;
@@ -66,7 +67,15 @@ export interface EventRepository {
   create(data: NewEvent): Promise<Event>;
   /** Resolves null if the event no longer exists. Rejects with DuplicateEventCodeError. */
   update(id: string, changes: EventChanges): Promise<Event | null>;
-  findById(id: string): Promise<Event | null>;
+  /** Inside the given transaction when there is one. */
+  findById(id: string, tx?: Tx): Promise<Event | null>;
+  /**
+   * Takes `tickets` seats in ONE conditional statement: only if the event has that many
+   * seats left and starts after `now`. Resolves true if it did, false if it changed nothing.
+   * The check and the decrement cannot be separated, so two buyers cannot both take the last
+   * seat.
+   */
+  reserveSeats(id: string, tickets: number, now: Date, tx?: Tx): Promise<boolean>;
   hasBookings(id: string): Promise<boolean>;
   /** Rejects with EventHasBookingsError if a booking exists. */
   delete(id: string): Promise<void>;

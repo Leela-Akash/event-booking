@@ -3,11 +3,13 @@ import express, { type Express, type RequestHandler } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import type { AuthController } from './controllers/auth.controller';
+import type { BookingController } from './controllers/booking.controller';
 import type { EventController } from './controllers/event.controller';
 import { AppError } from './errors/AppError';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
 import { createAuthRouter } from './routes/auth.routes';
+import { createBookingRouter } from './routes/booking.routes';
 import { createAdminRouter, createEventRouter } from './routes/event.routes';
 import { createHealthRouter } from './routes/health.routes';
 
@@ -24,6 +26,7 @@ export interface AppDependencies {
   checkDatabase: () => Promise<void>;
   auth: AuthController;
   events: EventController;
+  bookings: BookingController;
   /** Loads the caller from a Bearer token; guards every route that needs a login. */
   authenticate: RequestHandler;
   security: SecurityConfig;
@@ -56,6 +59,9 @@ export function createApp(deps: AppDependencies): Express {
 
   app.use('/api', createHealthRouter(deps.checkDatabase));
   app.use('/api/auth', authLimiter, createAuthRouter(deps.auth));
+  // Before the events router, which authenticates everything under /api/events: this one
+  // handles /api/events/:id/book itself, so the token is checked once.
+  app.use('/api', createBookingRouter(deps.bookings, deps.authenticate));
   app.use('/api/events', createEventRouter(deps.events, deps.authenticate));
   app.use('/api/admin', createAdminRouter(deps.events, deps.authenticate));
 

@@ -1,3 +1,4 @@
+import type { BookingRepository, NewBooking } from '../../src/repositories/BookingRepository';
 import {
   DuplicateEventCodeError,
   EventHasBookingsError,
@@ -12,7 +13,9 @@ import {
   type NewUser,
   type UserRepository,
 } from '../../src/repositories/UserRepository';
+import type { Tx, TransactionRunner } from '../../src/repositories/TransactionRunner';
 import type { TokenSigner } from '../../src/services/AuthService';
+import type { Booking, BookingWithEvent } from '../../src/types/booking';
 import type { Event } from '../../src/types/event';
 import type { User } from '../../src/types/user';
 import type { PasswordHasher } from '../../src/utils/passwordHasher';
@@ -94,11 +97,15 @@ export class InMemoryEventRepository implements EventRepository {
   readonly updates: Array<{ id: string; changes: EventChanges }> = [];
   readonly deletedIds: string[] = [];
   readonly searches: EventSearch[] = [];
+  readonly reservations: Array<{ id: string; tickets: number; now: Date; tx: Tx | undefined }> = [];
   /** What search() returns as its total, so pagination maths can be tested. */
   searchTotal = 0;
   private readonly withBookings = new Set<string>();
   failNextDeleteWith: Error | null = null;
   failNextUpdateWith: Error | null = null;
+
+  /** Shared with the other fakes so a test can see the order things happened in. */
+  constructor(private readonly calls: string[] = []) {}
 
   /** Puts an event straight into the store, as if it already existed. */
   seed(partial: Partial<Event> = {}): Event {
@@ -154,6 +161,18 @@ export class InMemoryEventRepository implements EventRepository {
     return this.events.find((event) => event.id === id) ?? null;
   }
 
+  /** The same conditional rule the SQL applies: enough seats left, and not started yet. */
+  async reserveSeats(id: string, tickets: number, now: Date, tx?: Tx): Promise<boolean> {
+    this.calls.push('reserve');
+    this.reservations.push({ id, tickets, now, tx });
+    const event = this.events.find((candidate) => candidate.id === id);
+    if (!event || event.seatsAvailable < tickets || event.startsAt.getTime() <= now.getTime()) {
+      return false;
+    }
+    event.seatsAvailable -= tickets;
+    return true;
+  }
+
   async hasBookings(id: string): Promise<boolean> {
     return this.withBookings.has(id);
   }
@@ -173,6 +192,90 @@ export class InMemoryEventRepository implements EventRepository {
   async search(query: EventSearch): Promise<EventPage> {
     this.searches.push(query);
     return { items: [...this.events], total: this.searchTotal };
+  }
+}
+
+/** A transaction that records how it ended, so tests can see a rollback happen. */
+export class FakeTransactionRunner implements TransactionRunner {
+  /** The one handle every repository call inside run() receives. */
+  readonly tx = { fake: 'transaction' } as unknown as Tx;
+  committed = 0;
+  rolledBack = 0;
+
+  constructor(private readonly calls: string[] = []) {}
+
+  async run<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+    this.calls.push('begin');
+    try {
+      const result = await work(this.tx);
+      this.committed += 1;
+      this.calls.push('commit');
+      return result;
+    } catch (error) {
+      this.rolledBack += 1;
+      this.calls.push('rollback');
+      throw error;
+    }
+  }
+}
+
+export class InMemoryBookingRepository implements BookingRepository {
+  readonly bookings: Array<Booking & { userId: string; eventId: string }> = [];
+  readonly created: Array<{ data: NewBooking; tx: Tx | undefined }> = [];
+  readonly findByUserCalls: string[] = [];
+  /** Set to make the next create() reject with this error. */
+  failNextCreateWith: Error | null = null;
+
+  constructor(
+    private readonly events: InMemoryEventRepository,
+    private readonly calls: string[] = [],
+  ) {}
+
+  async create(data: NewBooking, tx?: Tx): Promise<Booking> {
+    this.calls.push('insert');
+    if (this.failNextCreateWith) {
+      const error = this.failNextCreateWith;
+      this.failNextCreateWith = null;
+      throw error;
+    }
+    this.created.push({ data, tx });
+    const booking: Booking = {
+      id: `booking-${this.bookings.length + 1}`,
+      ...data,
+      status: 'CONFIRMED',
+      bookedAt: new Date('2027-01-10T10:00:00.000Z'),
+      cancelledAt: null,
+    };
+    this.bookings.push(booking);
+    return booking;
+  }
+
+  async findByUser(userId: string): Promise<BookingWithEvent[]> {
+    this.findByUserCalls.push(userId);
+    return this.bookings
+      .filter((booking) => booking.userId === userId)
+      .map((booking) => {
+        const event = this.events.events.find((candidate) => candidate.id === booking.eventId);
+        if (!event) throw new Error('fake booking points at a missing event');
+        return {
+          id: booking.id,
+          bookingReference: booking.bookingReference,
+          tickets: booking.tickets,
+          unitPriceInPaise: booking.unitPriceInPaise,
+          totalPriceInPaise: booking.totalPriceInPaise,
+          status: booking.status,
+          bookedAt: booking.bookedAt,
+          cancelledAt: booking.cancelledAt,
+          event: {
+            id: event.id,
+            code: event.code,
+            name: event.name,
+            venue: event.venue,
+            category: event.category,
+            startsAt: event.startsAt,
+          },
+        };
+      });
   }
 }
 
