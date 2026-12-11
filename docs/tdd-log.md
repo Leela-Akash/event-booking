@@ -187,3 +187,16 @@ The only advisory is in `effect`; the other two are flagged because they depend 
 - **Examples.** Every JSON success response has an example, and the test for that stays. The cut order lists Swagger examples second, and they were not cut.
 - **Error output.** The CLI prints the error message from the seed. The plain password never reaches the database layer, so it cannot be in a database error, but a database error could in principle contain the password hash.
 - **README items pending:** the seed cannot rotate the admin password; the 10-to-14 bcrypt cost rule and the `NODE_ENV` exception; the npm audit risk if it is not fixed.
+
+## Phase 7: frontend (T8)
+
+Work is split into groups A to F (client and session, auth forms, discovery, booking and ticket, My Bookings, admin). Each group is one branch: a skeleton commit, a RED commit, approval, then GREEN. The table is filled in as each group lands.
+
+### Decisions recorded
+
+- **MSW replaces mocking `services/` (the user's decision).** The Phase 1 specification said "No MSW. Frontend tests mock the services/ module instead." The user reversed this before any frontend test was written. Frontend tests now run the real `services/` code and the real `fetch`, and Mock Service Worker answers at the network layer, with `onUnhandledRequest: 'error'` so a request nobody mocked fails the test. This tests the API client itself (headers, query strings, error normalisation, the 401 rule), which module mocks would skip.
+- **Frontend API types are generated, not hand-written (the user's addition).** `frontend/src/services/api-types.ts` is produced from the backend's OpenAPI document with `openapi-typescript` (`npm run gen:api-types`). A CI job regenerates it and fails if the committed file differs, so a backend change that is not reflected in the frontend cannot merge silently. This replaces the plan's "mirrored by hand" risk. What it cannot catch: the response schemas are described by hand on the backend (Phase 6 note), so a wrong description there is still a wrong type here.
+- **Session storage.** The token and user are kept in localStorage with an Authorization Bearer header; the trade-off is written up in `docs/architecture.md` in Group A. On any 401 the stored session is cleared and the user is sent to login.
+- **Register logs the user in** with the same credentials (the user's decision). The register response carries no token.
+- **Product choices (the user's decisions).** Low-stock means 10 seats or fewer, or 10 percent or less of capacity, whichever is larger. Search matches event name only. The copy-reference button, cross-tab logout and the Upcoming and Past grouping on My Bookings are kept; nothing from the plan is cut.
+- **Real-browser check per group.** After each group's GREEN the app is run against the real backend and that group's screens are checked in Chrome, and what was seen is reported.
