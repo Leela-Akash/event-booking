@@ -74,23 +74,68 @@ export class BookingService {
     });
   }
 
-  // SKELETON: returns the booking untouched. It cancels nothing, restores no seats and does not
-  // check the owner. Replaced in the GREEN commit of the BookingService cancellation group.
   async cancel(userId: string, bookingId: string): Promise<BookingWithEvent> {
-    void userId;
-    const booking = await this.bookings.findById(bookingId);
-    if (!booking) {
-      throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
-    }
-    const event = await this.events.findById(booking.eventId);
-    if (!event) {
-      throw new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
-    }
-    return viewOf(booking, event);
+    // Cancelling and giving the seats back share one transaction: if either step throws, the
+    // booking stays CONFIRMED and the seats stay taken.
+    return this.transactions.run(async (tx) => {
+      // Read once, so the cancel and the diagnosis below agree on what "now" is.
+      const now = this.clock();
+
+      // ONE conditional statement: the caller's, still CONFIRMED, event not started. Of several
+      // simultaneous cancels exactly one gets true, so the seats below are restored once.
+      const cancelled = await this.bookings.cancelIfConfirmed(bookingId, userId, now, tx);
+      if (!cancelled) {
+        throw await this.explainCancelRefusal(bookingId, userId, now, tx);
+      }
+
+      // Only the winner reaches here. Its row is locked until commit, so these reads are stable.
+      const booking = await this.bookings.findById(bookingId, tx);
+      if (!booking) {
+        throw new Error(`Booking ${bookingId} vanished inside the transaction that cancelled it`);
+      }
+      await this.events.restoreSeats(booking.eventId, booking.tickets, now, tx);
+      const event = await this.events.findById(booking.eventId, tx);
+      if (!event) {
+        throw new Error(
+          `Event ${booking.eventId} vanished while booking ${bookingId} was cancelled`,
+        );
+      }
+      return viewOf(booking, event);
+    });
   }
 
   listMine(userId: string): Promise<BookingWithEvent[]> {
     return this.bookings.findByUser(userId);
+  }
+
+  // The cancel changed nothing; say why, inside the same transaction and with the same now.
+  // Ownership comes first: someone else's booking looks exactly like a missing one, so a
+  // client cannot learn that a booking exists, or what state it is in.
+  private async explainCancelRefusal(
+    bookingId: string,
+    userId: string,
+    now: Date,
+    tx: Tx,
+  ): Promise<Error> {
+    const booking = await this.bookings.findById(bookingId, tx);
+    if (!booking || booking.userId !== userId) {
+      return new AppError(404, 'BOOKING_NOT_FOUND', 'Booking not found');
+    }
+    if (booking.status === 'CANCELLED') {
+      return new AppError(409, 'BOOKING_ALREADY_CANCELLED', 'This booking is already cancelled');
+    }
+    const event = await this.events.findById(booking.eventId, tx);
+    if (event && event.startsAt.getTime() <= now.getTime()) {
+      return new AppError(
+        409,
+        'EVENT_STARTED',
+        'This event has already started, so the booking can no longer be cancelled',
+      );
+    }
+    // The caller's, CONFIRMED, event ahead, and still nothing changed. No rule explains that,
+    // so it is a bug or a broken database: a plain Error, which the handler turns into a 500,
+    // never an invented 409 and never a silent success.
+    return new Error(`Cancelling booking ${bookingId} changed nothing and no rule explains why`);
   }
 
   // The reservation changed nothing; read the event to say why. Order matters: a started
