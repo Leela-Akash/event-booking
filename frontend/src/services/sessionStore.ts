@@ -39,8 +39,27 @@ function isSession(value: unknown): value is Session {
   );
 }
 
+/**
+ * Used only when the browser refuses to save the session (storage blocked, or full), so the
+ * user can still sign in and use the app for this visit. It is gone when the page closes.
+ */
+let memorySession: Session | null = null;
+
 export function saveSession(session: Session): void {
-  window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  try {
+    window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    memorySession = null;
+  } catch {
+    memorySession = session;
+  }
+}
+
+function readStored(): string | null {
+  try {
+    return window.localStorage.getItem(SESSION_KEY);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -48,25 +67,32 @@ export function saveSession(session: Session): void {
  * or expired one is removed, so it is not tried again.
  */
 export function loadSession(now: number = Date.now()): Session | null {
-  const raw = window.localStorage.getItem(SESSION_KEY);
-  if (raw === null) return null;
+  const raw = readStored();
+  if (raw === null && memorySession === null) return null;
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    parsed = undefined;
+  let candidate: unknown = memorySession;
+  if (raw !== null) {
+    try {
+      candidate = JSON.parse(raw);
+    } catch {
+      candidate = undefined;
+    }
   }
 
-  if (!isSession(parsed) || parsed.expiresAt <= now) {
+  if (!isSession(candidate) || candidate.expiresAt <= now) {
     clearSession();
     return null;
   }
-  return parsed;
+  return candidate;
 }
 
 export function clearSession(): void {
-  window.localStorage.removeItem(SESSION_KEY);
+  memorySession = null;
+  try {
+    window.localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Storage is blocked, so there is nothing stored to remove.
+  }
 }
 
 /** The token to send with a request, or null when nobody is signed in. */

@@ -54,6 +54,16 @@ describe('AuthContext: the starting state', () => {
     expect(screen.getByText('admin: false')).toBeInTheDocument();
   });
 
+  it('starts signed out, instead of crashing, when storage cannot be read', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Storage is not available', 'SecurityError');
+    });
+
+    renderProbe();
+
+    expect(screen.getByText('anonymous')).toBeInTheDocument();
+  });
+
   it('starts signed in from a stored session, on the first render', () => {
     seedSession({ user: makeUser({ name: 'Asha Rao', role: 'USER' }) });
 
@@ -165,6 +175,32 @@ describe('AuthContext: logging in and out', () => {
     expect(await screen.findByText('error: UNEXPECTED_RESPONSE')).toBeInTheDocument();
     expect(screen.getByText('anonymous')).toBeInTheDocument();
     expect(storedSession()).toBeNull();
+  });
+
+  it('signs in for this visit, with requests carrying the token, when storage cannot save the session', async () => {
+    const { requests } = trackRequests();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded', 'QuotaExceededError');
+    });
+    server.use(
+      http.post(apiUrl('/auth/login'), () =>
+        HttpResponse.json({ data: makeLoginResult({ token: 'kept-in-memory' }) }),
+      ),
+      http.get(apiUrl('/bookings/me'), () => HttpResponse.json({ data: [] })),
+    );
+    renderProbe();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole('button', { name: 'log in' }));
+    expect(await screen.findByText('signed in: true')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'load bookings' }));
+
+    await vi.waitFor(() =>
+      expect(
+        requests.find((r) => r.url.pathname === '/api/bookings/me')?.headers.get('authorization'),
+      ).toBe('Bearer kept-in-memory'),
+    );
+    await user.click(screen.getByRole('button', { name: 'log out' }));
   });
 
   it('clears the stored session and the user on logout', async () => {

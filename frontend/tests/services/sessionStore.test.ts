@@ -115,3 +115,50 @@ describe('session store', () => {
     expect(getStoredToken(NOW_MS + HOUR_MS)).toBeNull();
   });
 });
+
+describe('when the browser will not let the page use storage', () => {
+  const blocked = (method: 'getItem' | 'setItem' | 'removeItem', name = 'SecurityError') =>
+    vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+      throw new DOMException('Storage is not available', name);
+    });
+
+  // A session kept only in memory must not leak into the next test.
+  afterEach(() => {
+    vi.restoreAllMocks();
+    clearSession();
+  });
+
+  it('reads as signed out, and does not throw, when storage cannot be read', () => {
+    blocked('getItem');
+
+    expect(loadSession()).toBeNull();
+    expect(getStoredToken()).toBeNull();
+  });
+
+  it('keeps the session for this visit when storage refuses to save it', () => {
+    blocked('setItem', 'QuotaExceededError');
+    const session = aSession();
+
+    expect(() => saveSession(session)).not.toThrow();
+
+    expect(loadSession(NOW_MS)).toEqual(session);
+    expect(getStoredToken(NOW_MS)).toBe(session.token);
+  });
+
+  it('forgets a session kept only for this visit when it is cleared or has expired', () => {
+    blocked('setItem', 'QuotaExceededError');
+    saveSession(aSession());
+
+    expect(loadSession(NOW_MS + HOUR_MS)).toBeNull();
+    saveSession(aSession());
+    clearSession();
+    expect(loadSession(NOW_MS)).toBeNull();
+  });
+
+  it('does not throw when storage cannot be written to for removal', () => {
+    seedSession();
+    blocked('removeItem');
+
+    expect(() => clearSession()).not.toThrow();
+  });
+});

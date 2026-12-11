@@ -15,7 +15,9 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
 });
 
+// A spy a test made (on console, on Storage) must not outlive it, even when the test fails halfway.
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
   server.resetHandlers();
   server.events.removeAllListeners();

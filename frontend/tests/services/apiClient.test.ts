@@ -578,7 +578,6 @@ describe('a 401', () => {
     expect(error).toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
     expect(second).toHaveBeenCalledTimes(1);
     expect(logged).toHaveBeenCalledTimes(1);
-    logged.mockRestore();
   });
 
   it.each([
