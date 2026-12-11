@@ -65,7 +65,9 @@ function readErrorBody(
 }
 
 function buildUrl(baseUrl: string, path: string, query: RequestOptions['query']): string {
-  const url = new URL(`${baseUrl}/api${path}`);
+  // With no API address configured the path is resolved against the page's own origin, which is
+  // how the app works behind a reverse proxy, instead of failing with an invalid URL.
+  const url = new URL(`${baseUrl}/api${path}`, window.location.origin);
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value === undefined || value === null || value === '') continue;
     url.searchParams.set(key, String(value));

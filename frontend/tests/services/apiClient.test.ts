@@ -37,6 +37,19 @@ describe('building requests', () => {
     expect(request.url.searchParams.get('page')).toBe('2');
   });
 
+  it('sends to the same origin as the page when no API address is configured', async () => {
+    const { requests } = trackRequests();
+    server.use(
+      http.get(`${window.location.origin}/api/events`, () =>
+        HttpResponse.json({ data: [], pagination: makePagination() }),
+      ),
+    );
+
+    await createApiClient({ baseUrl: '' }).getPage('/events');
+
+    expect(onlyRequest(requests).url.origin).toBe(window.location.origin);
+  });
+
   it('leaves out query values that are undefined, null or empty', async () => {
     const { requests } = trackRequests();
     server.use(
