@@ -2,11 +2,14 @@ import type { RequestHandler } from 'express';
 import type { AppDependencies } from './app';
 import type { Env } from './config/env';
 import { createAuthController } from './controllers/auth.controller';
+import { createEventController } from './controllers/event.controller';
 import type { PrismaClient } from './generated/prisma/client';
 import { authenticate } from './middleware/authenticate';
 import type { UserRepository } from './repositories/UserRepository';
+import { PrismaEventRepository } from './repositories/prisma/PrismaEventRepository';
 import { PrismaUserRepository } from './repositories/prisma/PrismaUserRepository';
 import { AuthService } from './services/AuthService';
+import { EventService } from './services/EventService';
 import { systemClock, type Clock } from './utils/clock';
 import { BcryptPasswordHasher } from './utils/passwordHasher';
 import { TokenService } from './utils/tokenService';
@@ -34,6 +37,8 @@ export function createContainer({ env, prisma, clock = systemClock }: ContainerO
     clock,
   });
   const authService = new AuthService(users, hasher, tokens);
+  const eventService = new EventService(new PrismaEventRepository(prisma), clock);
+  const requireLogin = authenticate({ tokens, users });
 
   return {
     app: {
@@ -41,6 +46,8 @@ export function createContainer({ env, prisma, clock = systemClock }: ContainerO
         await prisma.$queryRaw`SELECT 1`;
       },
       auth: createAuthController(authService),
+      events: createEventController(eventService),
+      authenticate: requireLogin,
       security: {
         corsOrigins: env.corsOrigins,
         // The suites make dozens of auth requests from one address, so tests get a high
@@ -56,6 +63,6 @@ export function createContainer({ env, prisma, clock = systemClock }: ContainerO
     },
     tokens,
     users,
-    authenticate: authenticate({ tokens, users }),
+    authenticate: requireLogin,
   };
 }
