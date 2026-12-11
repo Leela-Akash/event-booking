@@ -279,6 +279,57 @@ describe('failures', () => {
     expect(error).toMatchObject({ status: 200, code: UNEXPECTED_RESPONSE });
   });
 
+  it('says so when a list has pagination with missing or non-numeric fields', async () => {
+    server.use(
+      http.get(apiUrl('/events'), () =>
+        HttpResponse.json({ data: [makeEvent()], pagination: { page: 1, total: 'many' } }),
+      ),
+    );
+    seedSession();
+
+    const error = await rejection(createApiClient().getPage('/events'));
+
+    expect(error).toMatchObject({ status: 200, code: UNEXPECTED_RESPONSE });
+  });
+
+  it('reports the real status of a reply that has no data, not always 200', async () => {
+    server.use(
+      http.post(apiUrl('/events'), () => HttpResponse.json({}, { status: 201 })),
+      http.get(apiUrl('/bookings/me'), () => new HttpResponse(null, { status: 204 })),
+    );
+    seedSession();
+    const client = createApiClient();
+
+    const created = await rejection(client.post('/events', { body: {} }));
+    const empty = await rejection(client.get('/bookings/me'));
+
+    expect(created).toMatchObject({ status: 201, code: UNEXPECTED_RESPONSE });
+    expect(empty).toMatchObject({ status: 204, code: UNEXPECTED_RESPONSE });
+  });
+
+  it('keeps only the well-formed field details of an error', async () => {
+    const good = { field: 'tickets', message: 'Book at least 1 ticket' };
+    server.use(
+      http.post(apiUrl('/events/:id/book'), () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Request validation failed',
+              details: [good, 'junk', { field: 7, message: null }, null],
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    seedSession();
+
+    const error = await rejection(createApiClient().post('/events/abc/book', { body: {} }));
+
+    expect((error as ApiError).details).toEqual([good]);
+  });
+
   it('reports a network failure with status 0 and a plain message', async () => {
     server.use(http.get(apiUrl('/events'), () => HttpResponse.error()));
     seedSession();

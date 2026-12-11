@@ -151,6 +151,22 @@ describe('AuthContext: logging in and out', () => {
     expect(storedSession()).toBeNull();
   });
 
+  it.each([
+    ['no expiry', { token: 't', user: makeUser() }],
+    ['an expiry that is not a number', { token: 't', user: makeUser(), expiresIn: '3600' }],
+    ['no token', { user: makeUser(), expiresIn: 3600 }],
+    ['no user', { token: 't', expiresIn: 3600 }],
+  ])('does not sign in on a login reply with %s, and stores nothing', async (_name, reply) => {
+    server.use(http.post(apiUrl('/auth/login'), () => HttpResponse.json({ data: reply })));
+    renderProbe();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'log in' }));
+
+    expect(await screen.findByText('error: UNEXPECTED_RESPONSE')).toBeInTheDocument();
+    expect(screen.getByText('anonymous')).toBeInTheDocument();
+    expect(storedSession()).toBeNull();
+  });
+
   it('clears the stored session and the user on logout', async () => {
     seedSession({ user: makeUser({ name: 'Asha Rao' }) });
     renderProbe();

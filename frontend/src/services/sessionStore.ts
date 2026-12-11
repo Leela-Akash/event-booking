@@ -15,7 +15,7 @@ const ROLES: readonly Role[] = ['USER', 'ADMIN'];
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 
-function isUser(value: unknown): value is User {
+export function isUser(value: unknown): value is User {
   if (typeof value !== 'object' || value === null) return false;
   const user = value as Record<string, unknown>;
   return (

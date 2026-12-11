@@ -21,3 +21,10 @@ export class ApiError extends Error {
     this.details = details;
   }
 }
+
+const UNEXPECTED_MESSAGE = 'The server sent an unexpected response. Please try again.';
+
+/** A reply that is not what the API promises, with the status it really came with. */
+export function unexpectedResponse(status: number): ApiError {
+  return new ApiError(status, UNEXPECTED_RESPONSE, UNEXPECTED_MESSAGE);
+}
