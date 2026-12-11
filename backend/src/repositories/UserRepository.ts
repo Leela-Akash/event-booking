@@ -19,4 +19,5 @@ export interface UserRepository {
   /** Rejects with DuplicateEmailError if the email already exists. */
   create(data: NewUser): Promise<User>;
   findByEmail(email: string): Promise<User | null>;
+  findById(id: string): Promise<User | null>;
 }

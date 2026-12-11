@@ -61,6 +61,16 @@ export class InMemoryUserRepository implements UserRepository {
   async findByEmail(email: string): Promise<User | null> {
     return this.users.find((user) => user.email === email) ?? null;
   }
+
+  async findById(id: string): Promise<User | null> {
+    return this.users.find((user) => user.id === id) ?? null;
+  }
+
+  /** Simulates the account disappearing after a token was issued. */
+  remove(id: string): void {
+    const index = this.users.findIndex((user) => user.id === id);
+    if (index >= 0) this.users.splice(index, 1);
+  }
 }
 
 export class FakeTokenSigner implements TokenSigner {
