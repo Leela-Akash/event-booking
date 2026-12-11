@@ -9,6 +9,8 @@ import {
   type EventSearch,
   type NewEvent,
 } from '../EventRepository';
+import type { Tx } from '../TransactionRunner';
+import { clientFor } from './PrismaTransactionRunner';
 
 interface DriverErrorMeta {
   target?: string | string[];
@@ -103,13 +105,20 @@ export class PrismaEventRepository implements EventRepository {
     }
   }
 
-  async findById(id: string): Promise<Event | null> {
-    return this.prisma.event.findUnique({ where: { id } });
+  async findById(id: string, tx?: Tx): Promise<Event | null> {
+    return clientFor(this.prisma, tx).event.findUnique({ where: { id } });
   }
 
-  // SKELETON: reserves nothing. Replaced in the GREEN commit of the booking HTTP group.
-  async reserveSeats(): Promise<boolean> {
-    return false;
+  async reserveSeats(id: string, tickets: number, now: Date, tx?: Tx): Promise<boolean> {
+    // ONE statement: "enough seats left AND not started" is decided and applied together, so
+    // two buyers cannot both take the last seat. A competing transaction waits on the row
+    // lock, then re-checks the condition against the committed result and matches nothing.
+    const result = await clientFor(this.prisma, tx).event.updateMany({
+      where: { id, seatsAvailable: { gte: tickets }, startsAt: { gt: now } },
+      // updateMany skips @updatedAt, so it is set by hand.
+      data: { seatsAvailable: { decrement: tickets }, updatedAt: now },
+    });
+    return result.count === 1;
   }
 
   async hasBookings(id: string): Promise<boolean> {
