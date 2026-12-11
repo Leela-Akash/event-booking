@@ -200,3 +200,22 @@ Work is split into groups A to F (client and session, auth forms, discovery, boo
 - **Register logs the user in** with the same credentials (the user's decision). The register response carries no token.
 - **Product choices (the user's decisions).** Low-stock means 10 seats or fewer, or 10 percent or less of capacity, whichever is larger. Search matches event name only. The copy-reference button, cross-tab logout and the Upcoming and Past grouping on My Bookings are kept; nothing from the plan is cut.
 - **Real-browser check per group.** After each group's GREEN the app is run against the real backend and that group's screens are checked in Chrome, and what was seen is reported.
+
+### History note: commit messages reworded (local, unpushed, messages only)
+
+Like the Phase 1 amend, and for the same kind of reason: every commit made on this branch before this note failed `scripts/verify-ai-trailers.sh` with BAD SPACING. The messages were written with `git commit -F -`, whose default cleanup collapses two blank lines into one, and the trailer needs two. From here every commit uses `--cleanup=verbatim`.
+
+- **What changed:** the commit messages of the 7 local commits from `origin/main..HEAD`, by one inserted blank line before the trailer in each. Done with `git filter-branch --msg-filter` after a local backup branch was created at the old HEAD.
+- **What did not change:** content. `git diff backup..HEAD` was empty, and the tree, author, author date and committer date of each of the 7 commits were compared one by one and are identical. The trailer script then passed for `origin/main..HEAD`.
+- **Not pushed:** no remote had the branch, so no shared history was rewritten. Nothing else was touched, and no merge commits were involved.
+- **The user asked for this change and set its rules** (backup first, messages only, show the empty diff and the passing script).
+
+| Old hash | New hash | Subject |
+|---|---|---|
+| `2559193` | `f615473` | docs: record the MSW decision and the approved frontend decisions |
+| `c3ec481` | `c63c242` | chore: export the OpenAPI document as stable JSON |
+| `707040e` | `92841f2` | chore: generate the frontend API types from the OpenAPI document |
+| `4a27f08` | `79a070a` | chore: add the MSW test harness |
+| `a2a605b` | `1b34bac` | feat: add the visual language and a development-only style guide |
+| `4517011` | `1255525` | chore: add the Group A skeleton: API client, session store, auth context, guards |
+| `a7d6f7a` | `294f6c0` | test: add Group A tests: API client, session store, auth context, guards, navigation |
