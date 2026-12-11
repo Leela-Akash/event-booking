@@ -1,6 +1,9 @@
 import cors from 'cors';
 import express, { type Express } from 'express';
+import { rateLimit } from 'express-rate-limit';
+import helmet from 'helmet';
 import type { AuthController } from './controllers/auth.controller';
+import { AppError } from './errors/AppError';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
 import { createAuthRouter } from './routes/auth.routes';
@@ -23,13 +26,31 @@ export interface AppDependencies {
 
 export function createApp(deps: AppDependencies): Express {
   const app = express();
-  // SKELETON: allows every origin, sets no security headers and limits nothing.
-  // Replaced in the GREEN commit.
-  app.use(cors());
+  const { corsOrigins, authRateLimit, trustProxy } = deps.security;
+
+  // Without this, behind a proxy every client appears to share the proxy's address.
+  app.set('trust proxy', trustProxy);
+  // Security headers, and no X-Powered-By announcing the framework.
+  app.use(helmet());
+  // An allow-list, never a wildcard: the token travels in an Authorization header. A
+  // request from any other origin gets no CORS headers, so the browser blocks it.
+  app.use(cors({ origin: corsOrigins }));
   app.use(express.json({ limit: '10kb' }));
 
+  // Created per app so each app (and each test) has its own counters. Applied to the auth
+  // routes only: they are the ones worth brute-forcing.
+  const authLimiter = rateLimit({
+    windowMs: authRateLimit.windowMs,
+    limit: authRateLimit.limit,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, _res, next) => {
+      next(new AppError(429, 'RATE_LIMITED', 'Too many attempts. Please try again later.'));
+    },
+  });
+
   app.use('/api', createHealthRouter(deps.checkDatabase));
-  app.use('/api/auth', createAuthRouter(deps.auth));
+  app.use('/api/auth', authLimiter, createAuthRouter(deps.auth));
 
   app.use(notFound);
   app.use(errorHandler);
