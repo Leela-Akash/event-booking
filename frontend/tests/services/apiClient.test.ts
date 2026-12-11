@@ -392,6 +392,48 @@ describe('a 401', () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  it('leaves a newer session alone when a 401 arrives for the token it replaced', async () => {
+    server.use(
+      http.get(apiUrl('/bookings/me'), async () => {
+        await delay(50);
+        return unauthorized();
+      }),
+    );
+    seedSession({ token: 'old-token' });
+    const client = createApiClient();
+    const listener = vi.fn();
+    client.onUnauthorized(listener);
+
+    const pending = rejection(client.get('/bookings/me'));
+    // While the request is in flight the user logs out and logs in again, here or in another tab.
+    const newer = seedSession({ token: 'new-token' });
+    const error = await pending;
+
+    expect(error).toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
+    expect(storedSession()).toEqual(newer);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('still rejects with the 401, and tells the other listeners, when one listener throws', async () => {
+    alwaysUnauthorized();
+    seedSession();
+    const client = createApiClient();
+    const second = vi.fn();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    client.onUnauthorized(() => {
+      throw new Error('a listener broke');
+    });
+    client.onUnauthorized(second);
+
+    const error = await rejection(client.get('/bookings/me'));
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
+  });
+
   it.each([
     [403, 'FORBIDDEN'],
     [404, 'EVENT_NOT_FOUND'],

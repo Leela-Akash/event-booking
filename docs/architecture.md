@@ -55,7 +55,7 @@ concurrent-cancellation integration test (5.9) must keep passing after any Prism
 
 - On load, a stored session that is damaged, wrongly shaped or expired is dropped and removed from storage.
 - A timer signs the user out the moment `expiresAt` passes, and the login page can say the session expired.
-- On **any 401** the client clears the stored session. If a session existed it also tells the app, once, even when several requests fail together, and the guards send the user to login. A failed login is also a 401 (`INVALID_CREDENTIALS`), but there is no session to end, so it shows the inline wrong-password error and never an "expired" message.
+- On **any 401** the client ends the session the request was sent with: it clears the stored session and tells the app, once, even when several requests fail together, and the guards send the user to login. If that session was already replaced (the user logged in again, here or in another tab, while the request was in flight), the late 401 leaves the newer session alone. A failed login is also a 401 (`INVALID_CREDENTIALS`), but there is no session to end, so it shows the inline wrong-password error and never an "expired" message.
 - Other statuses (403, 404, 409, 429, 500) never clear the session.
 - Another tab logging in or out is followed through the `storage` event.
 - Logging out only clears the browser. The JWT is stateless, so it is not revoked on the server and simply expires.

@@ -67,11 +67,22 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
   const baseUrl = (config.baseUrl ?? import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '');
   const listeners = new Set<() => void>();
 
-  /** A 401 always clears the session; listeners hear about it only if there was one to end. */
-  function handleUnauthorized(): void {
-    const hadSession = loadSession() !== null;
+  /**
+   * A 401 ends the session the request was sent with, and tells the listeners. If that session
+   * has already been replaced (the user logged in again, here or in another tab while the request
+   * was in flight) or was never there (a failed login), there is nothing to end.
+   */
+  function handleUnauthorized(sentToken: string | null): void {
+    if (sentToken === null || loadSession()?.token !== sentToken) return;
     clearSession();
-    if (hadSession) listeners.forEach((listener) => listener());
+    for (const listener of listeners) {
+      try {
+        listener();
+      } catch (error) {
+        // One broken listener must not hide the 401 from the caller or from the other listeners.
+        console.error('An onUnauthorized listener threw', error);
+      }
+    }
   }
 
   /** Sends the request and returns the parsed JSON body, or undefined for a 204. */
@@ -108,7 +119,7 @@ export function createApiClient(config: ApiClientConfig = {}): ApiClient {
     }
 
     if (!response.ok) {
-      if (response.status === 401) handleUnauthorized();
+      if (response.status === 401) handleUnauthorized(token);
       const failure = readErrorBody(body);
       if (!failure) throw unexpected(response.status);
       throw new ApiError(response.status, failure.code, failure.message, failure.details);
