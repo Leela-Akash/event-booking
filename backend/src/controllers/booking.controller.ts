@@ -5,6 +5,7 @@ import type { PublicUser } from '../types/user';
 
 export interface BookingController {
   book: RequestHandler;
+  cancel: RequestHandler;
   listMine: RequestHandler;
 }
 
@@ -24,6 +25,12 @@ export function createBookingController(service: BookingService): BookingControl
       // The user comes from the verified token, never from the body.
       const booking = await service.book(callerOf(req).id, String(req.params.id), req.body);
       res.status(201).json({ data: booking });
+    },
+
+    cancel: async (req, res) => {
+      // Owner only, decided in the service by the id from the verified token.
+      const booking = await service.cancel(callerOf(req).id, String(req.params.id));
+      res.status(200).json({ data: booking });
     },
 
     listMine: async (req, res) => {
