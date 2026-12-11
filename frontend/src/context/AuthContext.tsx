@@ -35,12 +35,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Sign the user out at the moment the token stops working.
   useEffect(() => {
     if (!session) return;
-    const wait = Math.min(Math.max(session.expiresAt - Date.now(), 0), MAX_TIMEOUT_MS);
-    const timer = setTimeout(() => {
+    // A timer cannot wait longer than MAX_TIMEOUT_MS, so on waking it checks the clock and, if the
+    // session still has time left, waits again instead of ending it early.
+    const tick = () => {
+      const remaining = session.expiresAt - Date.now();
+      if (remaining > 0) {
+        timer = setTimeout(tick, Math.min(remaining, MAX_TIMEOUT_MS));
+        return;
+      }
       clearSession();
       setSession(null);
       setSessionNotice('expired');
-    }, wait);
+    };
+    let timer = setTimeout(
+      tick,
+      Math.min(Math.max(session.expiresAt - Date.now(), 0), MAX_TIMEOUT_MS),
+    );
     return () => clearTimeout(timer);
   }, [session]);
 
@@ -59,6 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const onStorage = (event: StorageEvent) => {
       if (event.key !== null && event.key !== SESSION_KEY) return;
       setSession(loadSession());
+      // The user has acted in another tab, so an old "session expired" message no longer applies.
+      setSessionNotice(null);
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);

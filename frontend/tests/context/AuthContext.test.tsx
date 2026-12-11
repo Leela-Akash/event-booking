@@ -243,6 +243,26 @@ describe('AuthContext: a session that ends on its own', () => {
     expect(storedSession()).toBeNull();
   });
 
+  it('signs out at the real expiry, not early, when it is further away than a timer can wait', () => {
+    const DAY = 24 * HOUR_MS;
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    seedSession({ user: makeUser({ name: 'Asha Rao' }), expiresAt: NOW_MS + 40 * DAY });
+    renderProbe();
+
+    // A timer cannot wait longer than about 24.8 days; the session must outlive that.
+    act(() => {
+      vi.advanceTimersByTime(30 * DAY);
+    });
+    expect(screen.getByText('Asha Rao (USER)')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(10 * DAY);
+    });
+    expect(screen.getByText('anonymous')).toBeInTheDocument();
+    expect(screen.getByText('notice: expired')).toBeInTheDocument();
+  });
+
   it('cancels the expiry timer when the page goes away, so it cannot touch storage later', () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
@@ -299,6 +319,22 @@ describe('AuthContext: other browser tabs', () => {
     tellThisTabStorageChanged(STORAGE_KEY);
 
     expect(screen.getByText('anonymous')).toBeInTheDocument();
+    expect(screen.getByText('notice: none')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['logs in', () => seedSession({ user: makeUser({ name: 'Meera Iyer' }) })],
+    ['logs out', () => undefined],
+  ])('drops the "session expired" notice when another tab %s', async (_what, otherTab) => {
+    server.use(http.get(apiUrl('/bookings/me'), () => unauthorized()));
+    seedSession();
+    renderProbe();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'load bookings' }));
+    expect(await screen.findByText('notice: expired')).toBeInTheDocument();
+
+    otherTab();
+    tellThisTabStorageChanged(STORAGE_KEY);
+
     expect(screen.getByText('notice: none')).toBeInTheDocument();
   });
 
