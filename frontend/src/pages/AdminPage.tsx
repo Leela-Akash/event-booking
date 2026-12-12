@@ -19,6 +19,12 @@ type Load = { status: 'loading' } | Outcome;
 type Dialog =
   { kind: 'create' } | { kind: 'edit'; event: ApiEvent } | { kind: 'seats'; event: ApiEvent };
 
+const PAGE_NUMBER = /^[1-9]\d{0,8}$/;
+
+/** The address for a page of the table: the first page has no "page" at all. */
+const pageSearch = (page: number): Record<string, string> =>
+  page > 1 ? { page: String(page) } : {};
+
 /** A control that is gone, or disabled, cannot hold the cursor. */
 const canTakeFocus = (element: HTMLElement | null): element is HTMLElement =>
   element !== null &&
@@ -32,8 +38,9 @@ const canTakeFocus = (element: HTMLElement | null): element is HTMLElement =>
 export default function AdminPage() {
   usePageTitle('Admin');
   const [params, setParams] = useSearchParams();
-  const asked = Number(params.get('page'));
-  const page = Number.isInteger(asked) && asked >= 1 ? asked : 1;
+  // Plain digits only: Number() also reads "1e21" and "0x10", which the server then refuses.
+  const asked = params.get('page') ?? '';
+  const page = PAGE_NUMBER.test(asked) ? Number(asked) : 1;
 
   const [attempt, setAttempt] = useState(0);
   // Asking again after a change or a refusal: the rows stay on screen while the new answer comes.
@@ -119,11 +126,18 @@ export default function AdminPage() {
               page: {
                 ...previous.outcome.page,
                 data: previous.outcome.page.data.filter((each) => each.id !== event.id),
+                pagination: {
+                  ...previous.outcome.page.pagination,
+                  total: Math.max(0, previous.outcome.page.pagination.total - 1),
+                },
               },
             },
           }
         : previous,
     );
+    // The last event of a later page is gone: that page is now empty, so go back to the one before
+    // it, which has events, rather than telling the admin there are none.
+    if (events.length === 1 && page > 1) setParams(pageSearch(page - 1));
   };
 
   const events = load.status === 'ready' ? load.page.data : [];
@@ -172,7 +186,20 @@ export default function AdminPage() {
         </div>
       ) : null}
 
-      {load.status === 'ready' && events.length === 0 ? (
+      {load.status === 'ready' && events.length === 0 && load.page.pagination.total > 0 ? (
+        // The address asks for a page past the last one: there are events, just none here.
+        <div className="mt-8 max-w-xl">
+          <h2 className="font-display text-3xl font-semibold">There are no events on this page</h2>
+          <p className="mt-2 text-ink-2">The others are on earlier pages.</p>
+          <div className="mt-4">
+            <Button variant="secondary" onClick={() => setParams(pageSearch(1))}>
+              Go to the first page
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {load.status === 'ready' && events.length === 0 && load.page.pagination.total === 0 ? (
         <div className="mt-8 max-w-xl">
           <h2 className="font-display text-3xl font-semibold">No events yet</h2>
           <p className="mt-2 text-ink-2">Create the first one with New event.</p>
@@ -210,7 +237,7 @@ export default function AdminPage() {
           <Pagination
             page={load.page.pagination.page}
             totalPages={load.page.pagination.totalPages}
-            onPage={(next) => setParams(next > 1 ? { page: String(next) } : {})}
+            onPage={(next) => setParams(pageSearch(next))}
           />
         </>
       ) : null}

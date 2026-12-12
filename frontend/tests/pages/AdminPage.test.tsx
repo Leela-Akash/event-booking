@@ -200,6 +200,48 @@ describe('AdminPage: pages', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/admin?page=2');
     expect(listCalls(requests).map((r) => r.url.search)).toEqual(['', '?page=2']);
   });
+
+  it('says there is nothing on a page past the last one, not "No events yet", and offers the first page', async () => {
+    server.use(adminPages(pageOne, pageTwo));
+    const { user } = renderAdmin('/admin?page=9');
+
+    expect(
+      await screen.findByRole('heading', { name: 'There are no events on this page' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'No events yet' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Go to the first page' }));
+
+    await waitFor(() => expect(bodyRows()).toHaveLength(12));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/admin$/);
+  });
+
+  it('moves back a page when the last event on a later page is deleted, instead of saying there are no events', async () => {
+    server.use(adminPages(pageOne, pageTwo), acceptDelete());
+    const { user } = renderAdmin('/admin?page=2');
+    await settled();
+
+    await user.click(screen.getByRole('button', { name: 'Delete Event 13' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete event' }));
+
+    await waitFor(() => expect(bodyRows()).toHaveLength(12));
+    expect(screen.queryByRole('heading', { name: 'No events yet' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/admin$/);
+    expect(updates()).toHaveTextContent('Event Event 13 deleted');
+  });
+
+  it.each(['1e21', '0x10', '2.5', '-3', 'abc', '00'])(
+    'treats ?page=%s as the first page and does not send it to the server',
+    async (text) => {
+      server.use(adminPages(pageOne, pageTwo));
+      const { requests } = trackRequests();
+      renderAdmin(`/admin?page=${text}`);
+      await settled();
+
+      expect(listCalls(requests)[0]!.url.search).toBe('');
+      expect(bodyRows()).toHaveLength(12);
+    },
+  );
 });
 
 describe('AdminPage: creating an event', () => {
