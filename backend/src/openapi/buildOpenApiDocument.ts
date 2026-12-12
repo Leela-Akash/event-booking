@@ -250,7 +250,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     tags: ['Events (admin)'],
     summary: 'Update an event',
     description:
-      'Administrators only. Edits the details only: seats change through add-seats, and sending `totalSeats` or `seatsAvailable` is refused. Existing bookings keep the price they were made at.',
+      'Administrators only. Edits the details only: seats change through add-seats, and sending `totalSeats` or `seatsAvailable` is refused. Existing bookings keep the price they were made at. Refused once the event has started (EVENT_STARTED), whatever the new start time, and nothing is changed; the check and the change are one atomic step.',
     security: bearer,
     request: { params: idParamSchema, body: body(updateEventSchema) },
     responses: {
@@ -260,9 +260,9 @@ export function buildOpenApiDocument(): OpenApiDocument {
       403: forbidden,
       404: eventNotFound,
       409: failure(
-        'Another event has this code',
-        'EVENT_CODE_EXISTS',
-        'An event with this code already exists',
+        'The event has started (EVENT_STARTED), or another event has this code (EVENT_CODE_EXISTS)',
+        'EVENT_STARTED',
+        'This event has already started, so it can no longer be edited',
       ),
     },
   });

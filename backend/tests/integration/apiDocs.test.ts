@@ -127,6 +127,16 @@ describe('GET /api/docs/openapi.json (11.2)', () => {
     expect(description).toContain('at most 2147483647');
   });
 
+  it('documents that editing an event that has started is refused with 409 EVENT_STARTED', async () => {
+    const response = await request(app).get('/api/docs/openapi.json');
+
+    const put = response.body.paths['/api/events/{id}'].put;
+    expect(put.description).toContain('EVENT_STARTED');
+    expect(put.responses['409'].description).toContain('EVENT_STARTED');
+    // The other 409 this operation already had stays documented.
+    expect(put.responses['409'].description).toContain('EVENT_CODE_EXISTS');
+  });
+
   it('is exactly the document the code generates, not a stale copy', async () => {
     const response = await request(app).get('/api/docs/openapi.json');
 

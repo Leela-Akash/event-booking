@@ -65,8 +65,13 @@ export class EventHasBookingsError extends Error {
 export interface EventRepository {
   /** Rejects with DuplicateEventCodeError if the code exists. */
   create(data: NewEvent): Promise<Event>;
-  /** Resolves null if the event no longer exists. Rejects with DuplicateEventCodeError. */
-  update(id: string, changes: EventChanges): Promise<Event | null>;
+  /**
+   * Edits the event in ONE conditional statement: only if it exists and starts after `now`.
+   * Resolves null if it changed nothing (the event is missing, or has started), so the check
+   * and the change cannot be separated by the event starting in between. Rejects with
+   * DuplicateEventCodeError.
+   */
+  update(id: string, changes: EventChanges, now: Date): Promise<Event | null>;
   /** Inside the given transaction when there is one. */
   findById(id: string, tx?: Tx): Promise<Event | null>;
   /**

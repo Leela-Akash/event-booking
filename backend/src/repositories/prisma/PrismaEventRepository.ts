@@ -95,10 +95,16 @@ export class PrismaEventRepository implements EventRepository {
     }
   }
 
-  async update(id: string, changes: EventChanges): Promise<Event | null> {
+  async update(id: string, changes: EventChanges, now: Date): Promise<Event | null> {
     try {
-      return await this.prisma.event.update({ where: { id }, data: changes });
+      // ONE UPDATE ... RETURNING: "exists and has not started" is decided and applied together,
+      // so an event that starts between the service's lookup and this statement is not edited.
+      return await this.prisma.event.update({
+        where: { id, startsAt: { gt: now } },
+        data: changes,
+      });
     } catch (error) {
+      // No row matched: missing, or started. The service says which.
       if (isRecordNotFound(error)) return null;
       if (isCodeUniqueViolation(error)) throw new DuplicateEventCodeError();
       throw error;
