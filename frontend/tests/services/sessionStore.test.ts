@@ -145,6 +145,31 @@ describe('when the browser will not let the page use storage', () => {
     expect(getStoredToken(NOW_MS)).toBe(session.token);
   });
 
+  it("does not hand back the previous person's session when the new one could not be saved", () => {
+    // Storage holds user A's session that has not expired; signing in as B cannot be saved.
+    const userA = aSession({ token: 'token-of-a', user: makeUser({ email: 'a@example.com' }) });
+    const userB = aSession({ token: 'token-of-b', user: makeUser({ email: 'b@example.com' }) });
+    saveSession(userA);
+    blocked('setItem', 'QuotaExceededError');
+
+    saveSession(userB);
+
+    expect(loadSession(NOW_MS)).toEqual(userB);
+    expect(getStoredToken(NOW_MS)).toBe('token-of-b');
+  });
+
+  it('still prefers the new session when the old one cannot be removed either', () => {
+    const userA = aSession({ token: 'token-of-a' });
+    const userB = aSession({ token: 'token-of-b' });
+    saveSession(userA);
+    blocked('setItem', 'QuotaExceededError');
+    blocked('removeItem');
+
+    saveSession(userB);
+
+    expect(getStoredToken(NOW_MS)).toBe('token-of-b');
+  });
+
   it('forgets a session kept only for this visit when it is cleared or has expired', () => {
     blocked('setItem', 'QuotaExceededError');
     saveSession(aSession());

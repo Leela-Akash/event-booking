@@ -51,6 +51,13 @@ export function saveSession(session: Session): void {
     memorySession = null;
   } catch {
     memorySession = session;
+    // An older session may still be stored: take it away, so it is not read as the current one.
+    // (loadSession also prefers the one kept in memory, in case this removal fails as well.)
+    try {
+      window.localStorage.removeItem(SESSION_KEY);
+    } catch {
+      // Storage is blocked, so the stored one cannot be removed; the one in memory wins.
+    }
   }
 }
 
@@ -70,8 +77,9 @@ export function loadSession(now: number = Date.now()): Session | null {
   const raw = readStored();
   if (raw === null && memorySession === null) return null;
 
+  // A session kept in memory is the newest one: it is only there because saving it failed.
   let candidate: unknown = memorySession;
-  if (raw !== null) {
+  if (memorySession === null && raw !== null) {
     try {
       candidate = JSON.parse(raw);
     } catch {
