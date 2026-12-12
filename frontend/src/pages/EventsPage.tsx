@@ -29,6 +29,12 @@ const hasFilters = (filters: EventFilters) =>
   filters.minPrice.trim() !== '' ||
   filters.maxPrice.trim() !== '';
 
+/** A control that is gone, or disabled (a card that has just sold out), cannot hold the cursor. */
+const canTakeFocus = (element: HTMLElement | null): element is HTMLElement =>
+  element !== null &&
+  element.isConnected &&
+  !(element instanceof HTMLButtonElement && element.disabled);
+
 /** Upcoming events: search and filter them, a page at a time. The filters live in the address. */
 export default function EventsPage() {
   usePageTitle('Events');
@@ -82,8 +88,9 @@ export default function EventsPage() {
     if (booking !== null) return;
     const element = opener.current;
     opener.current = null;
-    // The card it came from may be gone (the event started); the page title is the next best place.
-    (element?.isConnected ? element : element ? heading.current : null)?.focus();
+    // The card it came from may be gone (the event started) or its button disabled (it sold out); the
+    // page title is the next best place.
+    (canTakeFocus(element) ? element : element ? heading.current : null)?.focus();
   }, [booking]);
 
   const apply = (next: EventFilters) => setParams(filtersToSearchParams(next));
