@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { CATEGORY_STYLE } from '../../lib/categories';
 import { STARTING_SOON } from '../../lib/countdown';
 import { dateTile, formatTimeWithZone } from '../../lib/dates';
-import type { EventStatus } from '../../lib/eventStatus';
+import { seatsLine } from '../../lib/eventStatus';
 import { moneyParts } from '../../lib/money';
 import { useCountdown } from '../../lib/useCountdown';
 import { useEventStatus } from '../../lib/useEventStatus';
@@ -22,14 +22,6 @@ interface EventCardProps {
 }
 
 const TICKS = 24;
-
-function seatsLine(status: EventStatus, left: number, total: number): string {
-  if (status === 'soldout') return 'No seats left';
-  if (status === 'started') return 'Booking closed';
-  return status === 'low'
-    ? `Only ${left} of ${total} seats left`
-    : `${left} of ${total} seats left`;
-}
 
 /** One event as a small poster: what, where, when, how much, how many seats, and a Book button. */
 export function EventCard({ event, onBook }: EventCardProps) {

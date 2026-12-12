@@ -911,4 +911,148 @@
     border: 0;
     border-top: 3px double rgb(27 21 17 / 0.55);
   }
+
+  /* ---------- Copy the booking reference ---------- */
+  .ticket__ref-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+  }
+  .ticket__copy {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2rem;
+    padding: 0 0.6rem;
+    border: 1.5px solid var(--color-ink);
+    border-radius: 2px;
+    background: var(--color-cream);
+    color: var(--color-ink);
+    font: 600 0.75rem/1 var(--font-sans);
+    cursor: pointer;
+  }
+  .ticket__copy:hover {
+    background: var(--color-turmeric);
+  }
+  .ticket__copy-note {
+    flex-basis: 100%;
+    min-height: 1.1em;
+    font: 500 0.8125rem/1.3 var(--font-sans);
+    color: var(--color-ink-2);
+  }
+
+  /* ---------- The booking dialog: a slip laid over the page ---------- */
+  .dialog-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    overflow-y: auto;
+    background: rgb(27 21 17 / 0.6);
+  }
+  .dialog {
+    display: grid;
+    gap: 1.25rem;
+    width: min(100%, 32rem);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    padding: 1.5rem;
+    background: var(--color-cream);
+    border: 1.5px solid var(--color-ink);
+    border-radius: 2px;
+    box-shadow: 6px 6px 0 var(--color-ink);
+  }
+  /* The ticket is wider than the form, so the dialog grows to hold it. */
+  .dialog[data-state='done'] {
+    width: min(100%, 50rem);
+  }
+  .dialog__title {
+    font-size: 1.75rem;
+    font-weight: 560;
+    outline: none;
+  }
+  .dialog__facts {
+    display: grid;
+    gap: 0.4rem;
+  }
+  .dialog__countdown {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .dialog__countdown small {
+    font-size: 0.625rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-ink-2);
+  }
+  .dialog__countdown b {
+    font-weight: 500;
+  }
+  .dialog__price {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-top: 1rem;
+    border-top: 1px dashed var(--color-rule);
+  }
+  .dialog__choose {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .dialog__total {
+    font: 600 1.75rem/1 var(--font-display);
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  .dialog__hint {
+    margin-top: -0.5rem;
+    font-size: 0.875rem;
+    color: var(--color-ink-2);
+  }
+  .dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.75rem;
+  }
+  .stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .stepper__button {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 1.5px solid var(--color-ink);
+    border-radius: 2px;
+    background: var(--color-cream);
+    color: var(--color-ink);
+    box-shadow: 3px 3px 0 var(--color-ink);
+    cursor: pointer;
+  }
+  .stepper__button:hover:not([aria-disabled='true']) {
+    background: var(--color-turmeric);
+  }
+  /* Marked, not removed from the tab order: the cursor must not be lost when a limit is reached. */
+  .stepper__button[aria-disabled='true'] {
+    opacity: 0.45;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+  .stepper__count {
+    min-width: 2.5rem;
+    text-align: center;
+    font: 500 1.75rem/1 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
 }

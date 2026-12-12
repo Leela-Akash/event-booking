@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { BookingDialog } from '../components/booking/BookingDialog';
 import { EventCard } from '../components/events/EventCard';
 import { EventFilterBar } from '../components/events/EventFilterBar';
 import { Alert } from '../components/ui/Alert';
@@ -28,6 +29,12 @@ const hasFilters = (filters: EventFilters) =>
   filters.minPrice.trim() !== '' ||
   filters.maxPrice.trim() !== '';
 
+/** A control that is gone, or disabled (a card that has just sold out), cannot hold the cursor. */
+const canTakeFocus = (element: HTMLElement | null): element is HTMLElement =>
+  element !== null &&
+  element.isConnected &&
+  !(element instanceof HTMLButtonElement && element.disabled);
+
 /** Upcoming events: search and filter them, a page at a time. The filters live in the address. */
 export default function EventsPage() {
   usePageTitle('Events');
@@ -35,6 +42,9 @@ export default function EventsPage() {
   const search = params.toString();
   const filters = useMemo(() => filtersFromSearchParams(new URLSearchParams(search)), [search]);
   const [attempt, setAttempt] = useState(0);
+  // Asking again after a booking: the cards stay on screen while the new answer comes.
+  const [refresh, setRefresh] = useState(0);
+  const refreshList = useCallback(() => setRefresh((count) => count + 1), []);
   // The answer is kept with the request it answers. Until the answer to the current request has
   // arrived the page is loading, which needs no state to be set the moment a search begins.
   const requestKey = `${search}#${attempt}`;
@@ -54,11 +64,34 @@ export default function EventsPage() {
         if (controller.signal.aborted) return;
         const message =
           error instanceof ApiError ? error.message : 'Something went wrong loading the events.';
-        setAnswer({ key: requestKey, outcome: { status: 'failed', message } });
+        // A refresh that fails leaves the list that is already there; only a first answer can fail the page.
+        setAnswer((previous) =>
+          previous?.key === requestKey && previous.outcome.status === 'ready'
+            ? previous
+            : { key: requestKey, outcome: { status: 'failed', message } },
+        );
       },
     );
     return () => controller.abort();
-  }, [filters, requestKey]);
+  }, [filters, requestKey, refresh]);
+
+  // The booking dialog: which event it is for, and where the cursor goes back to when it closes.
+  const [booking, setBooking] = useState<ApiEvent | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const openBooking = (event: ApiEvent) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setBooking(event);
+  };
+  const closeBooking = useCallback(() => setBooking(null), []);
+  useEffect(() => {
+    if (booking !== null) return;
+    const element = opener.current;
+    opener.current = null;
+    // The card it came from may be gone (the event started) or its button disabled (it sold out); the
+    // page title is the next best place.
+    (canTakeFocus(element) ? element : element ? heading.current : null)?.focus();
+  }, [booking]);
 
   const apply = (next: EventFilters) => setParams(filtersToSearchParams(next));
   const clear = () => setParams(new URLSearchParams());
@@ -67,7 +100,9 @@ export default function EventsPage() {
 
   return (
     <section className="mx-auto max-w-6xl px-5 py-10">
-      <h1 className="font-display text-5xl font-semibold">Events</h1>
+      <h1 ref={heading} tabIndex={-1} className="font-display text-5xl font-semibold outline-none">
+        Events
+      </h1>
       <p className="mt-2 text-ink-2">Pick a night out. Every event here is still ahead of us.</p>
 
       <div className="mt-8">
@@ -127,7 +162,7 @@ export default function EventsPage() {
         <>
           <div className="results mt-4">
             {events.map((event) => (
-              <EventCard key={event.id} event={event} />
+              <EventCard key={event.id} event={event} onBook={openBooking} />
             ))}
           </div>
           <Pagination
@@ -136,6 +171,20 @@ export default function EventsPage() {
             onPage={(page) => setParams(filtersToSearchParams({ ...filters, page }))}
           />
         </>
+      ) : null}
+      {booking ? (
+        <BookingDialog
+          // The newest copy of the event, so the limits follow the seats left; the copy it was opened
+          // with if the event has since left the list (it started).
+          event={
+            (load.status === 'ready'
+              ? load.page.data.find((e) => e.id === booking.id)
+              : undefined) ?? booking
+          }
+          onClose={closeBooking}
+          onBooked={refreshList}
+          onRefused={refreshList}
+        />
       ) : null}
     </section>
   );
