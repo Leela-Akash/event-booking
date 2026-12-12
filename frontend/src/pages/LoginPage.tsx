@@ -87,16 +87,17 @@ export default function LoginPage() {
         </>
       }
     >
-      {sessionNotice === 'expired' ? (
-        <div className="mt-5">
-          <Alert tone="info" icon="clock">
-            Your session has expired. Please log in again.
-          </Alert>
-        </div>
-      ) : justRegistered ? (
+      {/* The newer news first: an account made a moment ago matters more than a session that ended before it. */}
+      {justRegistered ? (
         <div className="mt-5">
           <Alert tone="info" icon="check">
             Your account was created, but we could not log you in. Please log in.
+          </Alert>
+        </div>
+      ) : sessionNotice === 'expired' ? (
+        <div className="mt-5">
+          <Alert tone="info" icon="clock">
+            Your session has expired. Please log in again.
           </Alert>
         </div>
       ) : null}

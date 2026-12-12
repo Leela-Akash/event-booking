@@ -338,6 +338,31 @@ describe('LoginPage: notices from before', () => {
     expect(screen.getByRole('heading', { name: 'Log in' })).toBeInTheDocument();
   });
 
+  it('says the account was made, not that the session expired, when someone whose session ended registers and the sign-in after it fails', async () => {
+    server.use(
+      http.get(apiUrl('/bookings/me'), () => unauthorized()),
+      http.post(apiUrl('/auth/login'), () =>
+        failure(500, ERROR.internal.code, ERROR.internal.message),
+      ),
+    );
+    seedSession();
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/events' });
+    await user.click(screen.getByRole('button', { name: 'load bookings' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Your session has expired');
+
+    await user.click(screen.getByRole('link', { name: 'Create an account' }));
+    await user.type(screen.getByLabelText('Name'), 'Meera Iyer');
+    await user.type(screen.getByLabelText('Email'), 'meera@example.com');
+    await user.type(screen.getByLabelText('Password'), 'Secret123');
+    await user.click(screen.getByRole('button', { name: /^create account/i }));
+
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Your account was created, but we could not log you in. Please log in.',
+    );
+    expect(screen.queryByText(/expired/i)).not.toBeInTheDocument();
+  });
+
   it('says the account was made when the user is sent here after registering', () => {
     renderRoutes(<AuthRoutes />, { route: { pathname: '/login', state: { registered: true } } });
 
