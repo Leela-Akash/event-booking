@@ -85,6 +85,16 @@ describe('NavBar', () => {
     expect(within(nav()).getByRole('link', { name: 'Events' })).not.toHaveAttribute('aria-current');
   });
 
+  it('draws the mark for the current page in ink, which can be seen, and not in turmeric (1.7 to 1 on the page)', () => {
+    seedSession();
+
+    renderRoutes(<ShellRoutes />, { route: '/bookings' });
+
+    const current = within(nav()).getByRole('link', { name: 'My bookings' });
+    expect(current).toHaveClass('underline', 'decoration-ink');
+    expect(current).not.toHaveClass('decoration-turmeric');
+  });
+
   it('logs out: clears the stored session and goes to the login page', async () => {
     seedSession();
     const { user } = renderRoutes(<ShellRoutes />, { route: '/events' });
