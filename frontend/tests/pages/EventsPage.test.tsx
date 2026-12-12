@@ -645,7 +645,7 @@ describe('EventsPage: an answer that comes too late', () => {
 describe('EventsPage: the count that is announced', () => {
   it('announces "No events found" when a search finds nothing, in the region that was already there', async () => {
     reply([], { total: 0, totalPages: 0 });
-    renderEvents('/events?name=zzz');
+    renderEvents('/events?q=zzz');
     await screen.findByRole('heading', { name: 'No events match your search' });
 
     const region = document.querySelector('p[aria-live="polite"]');
