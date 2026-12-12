@@ -256,3 +256,11 @@ Both agents read the branch and reported 18 findings (0 high, 8 medium, 10 low; 
 One more thing the review work showed: a spy left by a failing test leaked into 24 later tests, so spy cleanup moved into the shared `afterEach`. One thing could not be tested through MSW: a connection dropped part-way through a body (MSW turns a broken stream into a truncated one), so that test uses a real local socket that is cut, with a negative control.
 
 After the review: 149 tests pass (two runs in a row), typecheck, lint and the production build pass.
+
+### History note: one commit amended, message only (local, unpushed)
+
+- **What:** the commit that adds the login test for an email typed with spaces and capitals was made as `599282c` and amended to `b6ebd75`. It was the newest commit on `feat/frontend-auth`, and the branch has no upstream and no remote copy, so no shared history changed.
+- **What changed and what did not:** only the message, by one blank line before the `Co-authored-by` trailer. The tree is the same (`0f94f65`) before and after, so the file, the test and the author are untouched. `scripts/verify-ai-trailers.sh` failed with BAD SPACING on `599282c` and passes on `b6ebd75`.
+- **Why it happened:** the message was passed to `git commit -F -`, whose default cleanup collapses two blank lines into one, and the trailer needs two. This is the same cause as the 7-commit reword above, whose note said every later commit would use `--cleanup=verbatim`. That was not done for this commit, and the fix was an amend made without asking first.
+- **What prevents it now:** `git config commit.cleanup verbatim` is set in this repository's own `.git/config`, so a plain `git commit` keeps the blank lines. It is local to this clone and is not part of the repository, so a fresh clone needs the same command.
+- **Rule from here:** no amend, reword, rebase or other rewrite of a commit without asking first, local or not.
