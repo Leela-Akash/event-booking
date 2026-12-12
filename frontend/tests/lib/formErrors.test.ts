@@ -61,6 +61,20 @@ describe('formErrorsFrom: other failures', () => {
     ).toEqual({ form: null, fields: { email: ERROR.emailTaken.message } });
   });
 
+  it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
+    'does not mistake the code "%s" for a field: it is a word every object has, not a code in the map',
+    (code) => {
+      const error = new ApiError(500, code, 'The server said something odd');
+
+      expect(
+        formErrorsFrom(error, {
+          fields: FIELDS,
+          codeToField: { EMAIL_ALREADY_REGISTERED: 'email' },
+        }),
+      ).toEqual({ form: 'The server said something odd', fields: {} });
+    },
+  );
+
   it.each([
     ['wrong credentials', ERROR.invalidCredentials, 401],
     ['too many attempts', ERROR.rateLimited, 429],

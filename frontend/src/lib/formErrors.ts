@@ -28,7 +28,9 @@ export function formErrorsFrom<Field extends string>(
 
   const fields: Partial<Record<Field, string>> = {};
 
-  const ownField = options.codeToField?.[error.code];
+  // Only a code the map really lists: "constructor" and "toString" are on every object.
+  const codeToField = options.codeToField ?? {};
+  const ownField = Object.hasOwn(codeToField, error.code) ? codeToField[error.code] : undefined;
   if (ownField !== undefined) {
     fields[ownField] = error.message;
     return { form: null, fields };
