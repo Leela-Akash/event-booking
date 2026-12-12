@@ -5,7 +5,7 @@ Real output from one full run of both suites with coverage. Nothing here is esti
 | | |
 | --- | --- |
 | Date | 2026-12-12 |
-| Commit | `e742e9117b48fb922c236d6baad328ab88c96d47` (`main` after PR #19; this report and the README are the only changes made after it) |
+| Commit | `9a21d0009cb6d48b943bf98da908223ce4cb4321` (`docs/readme-final` after merging `main` at PR #20; this report and the README are the only changes made after it) |
 | Machine | Windows 11, Node v22.12.0 |
 | Database | PostgreSQL 16 in the local Docker container from `docker-compose.yml`, `localhost:5433`, database `event_booking_test`. Never Neon or any hosted database: the backend test setup refuses any database whose name is not a test database. |
 
@@ -13,11 +13,13 @@ Real output from one full run of both suites with coverage. Nothing here is esti
 
 | Suite | Command (from the folder) | Suites / files | Tests | Failed | Time |
 | --- | --- | --- | --- | --- | --- |
-| Backend (Jest, unit + integration, run in band) | `npm run test:coverage` in `backend` | 35 of 35 passed | **664** passed | 0 | 48.9 s |
-| Frontend (Vitest, jsdom) | `npm run test:coverage` in `frontend` | 49 of 49 passed | **931** passed | 0 | 146.0 s |
-| **Total** | | **84** | **1,595** | **0** | |
+| Backend (Jest, unit + integration, run in band) | `npm run test:coverage` in `backend` | 35 of 35 passed | **675** passed | 0 | 68.7 s |
+| Frontend (Vitest, jsdom) | `npm run test:coverage` in `frontend` | 49 of 49 passed | **931** passed | 0 | 152.4 s |
+| **Total** | | **84** | **1,606** | **0** | |
 
-Of the backend's 664 tests, 394 are unit tests (20 suites, no database) and the rest are 15 integration suites that run against the real database, including the two concurrency suites (`bookingConcurrency`, `cancellationConcurrency`) that fire simultaneous requests at the last seats.
+Since the previous run of this report (commit `e742e91`, 664 backend and 931 frontend tests) PR #20 added 11 backend tests and no frontend tests: editing an event that has started is now refused with 409 `EVENT_STARTED` (and changes nothing), and `frontend/src/pages/ComingSoonPage.tsx` was deleted.
+
+Of the backend's 675 tests, 400 are unit tests (20 suites, no database) and the rest are 15 integration suites that run against the real database, including the two concurrency suites (`bookingConcurrency`, `cancellationConcurrency`) that fire simultaneous requests at the last seats.
 
 The backend enforces a coverage floor in `backend/jest.config.js` (lines at least 85%); the run passed it.
 
@@ -27,7 +29,7 @@ The backend enforces a coverage floor in `backend/jest.config.js` (lines at leas
 
 | Folder | % Stmts | % Branch | % Funcs | % Lines |
 | --- | ---: | ---: | ---: | ---: |
-| **All files** | **95.46** | **86.06** | **97.05** | **96.03** |
+| **All files** | **95.38** | **86** | **97.07** | **96.07** |
 | `src` | 100 | 71.42 | 100 | 100 |
 | `src/config` | 100 | 87.5 | 100 | 100 |
 | `src/controllers` | 96.42 | 50 | 100 | 96.42 |
@@ -39,14 +41,14 @@ The backend enforces a coverage floor in `backend/jest.config.js` (lines at leas
 | `src/routes` | 100 | 100 | 100 | 100 |
 | `src/schemas` | 100 | 100 | 100 | 100 |
 | `src/seed` | 85.41 | 86.04 | 78.94 | 85.55 |
-| `src/services` | 97.76 | 95 | 100 | 97.58 |
+| `src/services` | 97.2 | 93.93 | 100 | 97.7 |
 | `src/types` | 100 | 100 | 100 | 100 |
 | `src/utils` | 100 | 100 | 100 | 100 |
 
 Lowest files:
 
 - `src/seed/cli.ts`, 51.72% statements (lines 35 to 50). It is the thin wrapper that connects the real database; the seed's logic in `runSeed.ts` is 100%, and the wrapper was run by hand against a real database for this report's setup check.
-- `src/repositories/prisma/PrismaEventRepository.ts`, 80.88% (uncovered lines 34, 50-51, 94, 104, 145, 161-164).
+- `src/repositories/prisma/PrismaEventRepository.ts`, 80.88% (uncovered lines 34, 50-51, 94, 110, 151, 167-170).
 - `src/services/BookingService.ts`, 93.87% (lines 58, 94 and 99: guards that turn an impossible state into a 500 instead of a wrong answer).
 
 ## Frontend coverage
@@ -55,7 +57,7 @@ Lowest files:
 
 | Folder | % Stmts | % Branch | % Funcs | % Lines |
 | --- | ---: | ---: | ---: | ---: |
-| **All files** | **98.49** | **95.08** | **98.92** | **99.41** |
+| **All files** | **98.63** | **95.08** | **99.18** | **99.58** |
 | `src` | 100 | 50 | 100 | 100 |
 | `src/components` | 88.88 | 100 | 80 | 87.5 |
 | `src/components/admin` | 97.12 | 93.02 | 100 | 100 |
@@ -63,11 +65,11 @@ Lowest files:
 | `src/components/guards` | 100 | 95.83 | 100 | 100 |
 | `src/components/ui` | 100 | 95.89 | 100 | 100 |
 | `src/lib` | 98.93 | 96.45 | 100 | 98.98 |
-| `src/pages` | 99.38 | 91.51 | 99.04 | 99.29 |
+| `src/pages` | 100 | 91.51 | 100 | 100 |
 | `src/services` | 98.6 | 97.63 | 100 | 100 |
 | `src/styleguide` | 85.71 | 100 | 66.66 | 92.3 |
 
-Lowest files: `src/pages/ComingSoonPage.tsx` is at 0%. It is an unused placeholder page: nothing imports it, so it is dead code that no test reaches (a candidate for deletion). The next lowest are `ErrorBoundary.tsx` at 88.88% (line 47) and the development-only style guide.
+Lowest files: the previous run of this report listed `src/pages/ComingSoonPage.tsx` at 0%. It was an unused placeholder page that nothing imported, and PR #20 deleted it, which is why `src/pages` is now at 100% statements, functions and lines. The lowest files now are `ErrorBoundary.tsx` at 88.88% (line 47), `authService.ts` at 88.88% statements (line 8) and the development-only style guide.
 
 ## What these numbers do not show
 

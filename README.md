@@ -26,7 +26,7 @@ Each row is a requirement of the brief and where it lives.
 | Requirement | What is built |
 | --- | --- |
 | Sign-up, log-in, and an admin role | `POST /api/auth/register` and `/login`; passwords hashed with bcrypt; a signed JWT (1 hour) in an `Authorization: Bearer` header; roles `USER` and `ADMIN`. Admin-only routes answer 403 to a user and 401 without a token. Sign-in attempts are rate limited. |
-| Create, read, update and delete events | Admin-only create, edit, delete and "add seats"; an admin list that includes events that have started. An event with bookings cannot be deleted (409). In the admin screen a started event is read-only, and the API also refuses to add seats to one. |
+| Create, read, update and delete events | Admin-only create, edit, delete and "add seats"; an admin list that includes events that have started. An event with bookings cannot be deleted (409). In the admin screen a started event is read-only, and the API refuses to edit it or add seats to it (409 `EVENT_STARTED`). |
 | Search and filter | `GET /api/events/search` by name, venue, category, date range and price range, paginated; only upcoming events are returned. |
 | Booking, with an atomic seat check | `POST /api/events/{id}/book` takes 1 to 10 tickets in one conditional database statement, so two people can never take the last seat. A sold-out or started event is a clean 409. |
 | Cancel | `POST /api/bookings/{id}/cancel` gives the seats back in the same transaction. Not possible after the event has started. |
@@ -222,26 +222,35 @@ npm run typecheck
 npm run lint
 ```
 
-Latest full run (2026-12-12, commit `e742e91`, local Docker database): **1,595 tests, all passing**: backend 664 (35 suites, 96.03% lines) and frontend 931 (49 files, 99.41% lines). The coverage tables, the lowest-covered files, and what the numbers do not prove are in [docs/test-report.md](docs/test-report.md).
+Latest full run (2026-12-12, commit `9a21d00`, local Docker database): **1,606 tests, all passing**: backend 675 (35 suites, 96.07% lines) and frontend 931 (49 files, 99.58% lines). Since the previous run, PR #20 added 11 backend tests (editing a started event is a 409) and deleted the unused `ComingSoonPage.tsx`, which is why frontend line coverage rose. The coverage tables, the lowest-covered files, and what the numbers do not prove are in [docs/test-report.md](docs/test-report.md).
 
 Features were built test-first: the failing test is committed before the code that fixes it, and [docs/tdd-log.md](docs/tdd-log.md) records the real RED and GREEN counts for each.
 
 ## Screenshots
 
-Taken from local runs during development (the "Check" names in the header are my test accounts).
+### From the live site
+
+These were taken on the deployed app (the Vercel frontend talking to the Render API and the Neon database), with the demo events.
 
 | | |
 | --- | --- |
-| ![Log in, on a phone-sized screen](docs/screenshots/frontend-group-b-login-mobile.jpeg) | ![The events page with the filter bar showing a validation message](docs/screenshots/frontend-group-c-filter-error.jpeg) |
-| Log in, on a phone-sized screen | Events and the filter bar, with a validation message |
-| ![The booking dialog refusing a sold-out event](docs/screenshots/frontend-group-d-sold-out-409.jpeg) | ![A confirmed booking with its QR code](docs/screenshots/frontend-group-d-confirmed-ticket.jpeg) |
-| A sold-out event is refused cleanly (409) | The confirmed ticket, with the QR booking reference |
-| ![My bookings, with an upcoming ticket and cancelled ones](docs/screenshots/frontend-group-e-my-bookings.jpeg) | ![The admin events table refusing to delete an event that has bookings](docs/screenshots/frontend-group-f-delete-409.jpeg) |
-| My bookings: upcoming and cancelled (void QR) | Admin: an event with bookings cannot be deleted (409) |
-| ![A sold-out event card](docs/screenshots/frontend-group-f-sold-out-card.jpeg) | |
-| The sold-out stamp on an event card | |
+| ![The register form with its live password checklist](docs/screenshots/live-01-register.png) | ![The events page, seen as the administrator](docs/screenshots/live-07-admin-events.png) |
+| Register, with the password rules ticking off as you type (from the live site) | The events page with its filter bar, signed in as the administrator (from the live site) |
+| ![The booking dialog for three tickets](docs/screenshots/live-04-booking-dialog.png) | ![The booking confirmed, with a ticket and QR code](docs/screenshots/live-05-ticket-qr.png) |
+| Booking dialog: three tickets and the total (from the live site) | The confirmed ticket, with the QR booking reference (from the live site) |
+| ![The admin events table with Edit, Add seats and Delete](docs/screenshots/live-08-admin-edit.png) | ![The Swagger UI documentation of the API](docs/screenshots/live-09-swagger.png) |
+| Admin: every event, with Edit, Add seats and Delete (from the live site) | The API documentation served by the API itself at `/api/docs/` (from the live site) |
 
-More (form controls, alerts, the style guide) are in [docs/screenshots/](docs/screenshots/).
+### Edge cases
+
+Taken from local runs during development (the "Check" names in the header are my test accounts).
+
+| | | |
+| --- | --- | --- |
+| ![The booking dialog refusing a sold-out event](docs/screenshots/frontend-group-d-sold-out-409.jpeg) | ![The admin events table refusing to delete an event that has bookings](docs/screenshots/frontend-group-f-delete-409.jpeg) | ![The events page with the filter bar showing a validation message](docs/screenshots/frontend-group-c-filter-error.jpeg) |
+| A sold-out event is refused cleanly (409) | Admin: an event with bookings cannot be deleted (409) | The filter bar shows a validation message instead of calling the API |
+
+More (my bookings, the sold-out card, form controls, alerts, the style guide, a phone-sized layout) are in [docs/screenshots/](docs/screenshots/).
 
 ## API overview
 
