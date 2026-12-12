@@ -73,6 +73,26 @@ describe('AuthContext.register', () => {
     expect(storedSession()).not.toBeNull();
   });
 
+  it('still signs in when the server created the account but its reply is not the shape we expected', async () => {
+    // The account exists the moment the server answers 201. Calling that a failure would send
+    // the user back to a form whose retry says "already registered".
+    const { requests } = trackRequests();
+    server.use(
+      http.post(apiUrl('/auth/register'), () => HttpResponse.json({ data: {} }, { status: 201 })),
+    );
+    server.use(
+      http.post(apiUrl('/auth/login'), () =>
+        HttpResponse.json({ data: makeLoginResult({ user: makeUser({ name: 'Meera Iyer' }) }) }),
+      ),
+    );
+    renderProbe();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'register' }));
+
+    expect(await screen.findByText('outcome: logged in')).toBeInTheDocument();
+    expect(requests.map((r) => r.url.pathname)).toEqual(['/api/auth/register', '/api/auth/login']);
+  });
+
   it('says the account exists but nobody is signed in when the sign-in that follows fails', async () => {
     const { requests } = trackRequests();
     server.use(
