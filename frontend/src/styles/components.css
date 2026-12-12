@@ -1055,4 +1055,48 @@
     font: 500 1.75rem/1 var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
+
+  /* ---------- My bookings: a list of tickets, each with its cancel button ---------- */
+  .bookings {
+    display: grid;
+    gap: 2.25rem;
+    list-style: none;
+    padding: 0;
+  }
+  .bookings__item {
+    display: grid;
+    gap: 0.9rem;
+    justify-items: start;
+    outline: none;
+  }
+  .bookings__item:focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 6px;
+  }
+  .booking-actions {
+    width: min(100%, 46rem);
+  }
+  .booking-confirm {
+    display: grid;
+    gap: 0.6rem;
+    max-width: 30rem;
+    padding: 1rem 1.1rem;
+    background: var(--color-cream);
+    border: 1.5px solid var(--color-ink);
+    border-radius: 2px;
+    outline: none;
+  }
+  .booking-confirm__question {
+    font: 600 1.0625rem/1.3 var(--font-sans);
+  }
+  .booking-confirm__note {
+    color: var(--color-ink-2);
+    font-size: 0.9375rem;
+  }
+  .booking-confirm__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 0.25rem;
+  }
 }
