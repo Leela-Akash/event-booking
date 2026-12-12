@@ -186,6 +186,77 @@ describe('EventService.update (T2 2.6)', () => {
   });
 });
 
+describe('EventService.update on an event that has started', () => {
+  it('refuses with 409 EVENT_STARTED, like adding seats, and changes nothing', async () => {
+    const { repository, service } = setup();
+    const started = repository.seed({
+      name: 'Unchanged',
+      startsAt: new Date(NOW.getTime() - 60_000),
+    });
+
+    await expect(service.update(started.id, updateInput)).rejects.toMatchObject({
+      status: 409,
+      code: 'EVENT_STARTED',
+    });
+    expect(repository.updates).toEqual([]);
+    expect(started.name).toBe('Unchanged');
+  });
+
+  it('treats an event starting exactly now as started', async () => {
+    const { repository, service } = setup();
+    const startingNow = repository.seed({ startsAt: NOW });
+
+    await expect(service.update(startingNow.id, updateInput)).rejects.toMatchObject({
+      status: 409,
+      code: 'EVENT_STARTED',
+    });
+  });
+
+  it('still edits an event that starts one millisecond from now', async () => {
+    const { repository, service } = setup();
+    const almost = repository.seed({ startsAt: new Date(NOW.getTime() + 1) });
+
+    await expect(service.update(almost.id, updateInput)).resolves.toMatchObject({
+      name: 'Rock Night Reloaded',
+    });
+  });
+
+  it('says the event has started before it judges the new start time, so the answer is 409, not 400', async () => {
+    const { repository, service } = setup();
+    const started = repository.seed({ startsAt: new Date(NOW.getTime() - 60_000) });
+
+    await expect(
+      service.update(started.id, { ...updateInput, startsAt: new Date(0) }),
+    ).rejects.toMatchObject({ status: 409, code: 'EVENT_STARTED' });
+  });
+
+  it('cannot move a started event back into the future by editing its start time', async () => {
+    const { repository, service } = setup();
+    const started = repository.seed({ startsAt: new Date(NOW.getTime() - 60_000) });
+
+    await expect(
+      service.update(started.id, { ...updateInput, startsAt: FUTURE }),
+    ).rejects.toMatchObject({ status: 409, code: 'EVENT_STARTED' });
+    expect(started.startsAt.getTime()).toBe(NOW.getTime() - 60_000);
+  });
+
+  it('answers 409 when the event starts between the lookup and the update', async () => {
+    const { repository, service } = setup();
+    const existing = repository.seed({ startsAt: new Date(NOW.getTime() + 1_000) });
+    const started = { ...existing, startsAt: new Date(NOW.getTime() - 1) };
+    // The first read sees an upcoming event; by the second the clock has passed its start.
+    const reads = [existing, started];
+    repository.findById = async () => reads.shift() ?? started;
+    // The conditional update matches nothing, because the event has started by then.
+    repository.update = async () => null;
+
+    await expect(service.update(existing.id, updateInput)).rejects.toMatchObject({
+      status: 409,
+      code: 'EVENT_STARTED',
+    });
+  });
+});
+
 describe('EventService.delete (T2 2.8)', () => {
   it('deletes an event that has no bookings', async () => {
     const { repository, service } = setup();

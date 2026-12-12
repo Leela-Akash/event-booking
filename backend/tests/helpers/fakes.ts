@@ -144,14 +144,15 @@ export class InMemoryEventRepository implements EventRepository {
     return this.seed(data);
   }
 
-  async update(id: string, changes: EventChanges): Promise<Event | null> {
+  /** The same conditional rule the SQL applies: the event exists and starts after now. */
+  async update(id: string, changes: EventChanges, now: Date): Promise<Event | null> {
     if (this.failNextUpdateWith) {
       const error = this.failNextUpdateWith;
       this.failNextUpdateWith = null;
       throw error;
     }
     const event = this.events.find((candidate) => candidate.id === id);
-    if (!event) return null;
+    if (!event || event.startsAt.getTime() <= now.getTime()) return null;
     if (this.events.some((other) => other.id !== id && other.code === changes.code)) {
       throw new DuplicateEventCodeError();
     }

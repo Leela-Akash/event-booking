@@ -659,7 +659,7 @@ export interface paths {
         get?: never;
         /**
          * Update an event
-         * @description Administrators only. Edits the details only: seats change through add-seats, and sending `totalSeats` or `seatsAvailable` is refused. Existing bookings keep the price they were made at.
+         * @description Administrators only. Edits the details only: seats change through add-seats, and sending `totalSeats` or `seatsAvailable` is refused. Existing bookings keep the price they were made at. Refused once the event has started (EVENT_STARTED), whatever the new start time, and nothing is changed; the check and the change are one atomic step.
          */
         put: {
             parameters: {
@@ -787,7 +787,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorResponse"];
                     };
                 };
-                /** @description Another event has this code */
+                /** @description The event has started (EVENT_STARTED), or another event has this code (EVENT_CODE_EXISTS) */
                 409: {
                     headers: {
                         [name: string]: unknown;
@@ -796,8 +796,8 @@ export interface paths {
                         /**
                          * @example {
                          *       "error": {
-                         *         "code": "EVENT_CODE_EXISTS",
-                         *         "message": "An event with this code already exists"
+                         *         "code": "EVENT_STARTED",
+                         *         "message": "This event has already started, so it can no longer be edited"
                          *       }
                          *     }
                          */
