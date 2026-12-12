@@ -642,6 +642,25 @@ describe('EventsPage: an answer that comes too late', () => {
   });
 });
 
+describe('EventsPage: the count that is announced', () => {
+  it('announces "No events found" when a search finds nothing, in the region that was already there', async () => {
+    reply([], { total: 0, totalPages: 0 });
+    renderEvents('/events?name=zzz');
+    await screen.findByRole('heading', { name: 'No events match your search' });
+
+    const region = document.querySelector('p[aria-live="polite"]');
+    expect(region).toHaveTextContent('No events found');
+  });
+
+  it('announces the count when there are events', async () => {
+    reply([makeEvent({ name: 'A' }), makeEvent({ name: 'B' })]);
+    renderEvents('/events');
+    await screen.findByRole('heading', { name: 'A' });
+
+    expect(document.querySelector('p[aria-live="polite"]')).toHaveTextContent('2 events found');
+  });
+});
+
 describe('EventsPage: a page past the last one', () => {
   it('says there is nothing on this page, not that there are no events, and offers the first page', async () => {
     // A stale bookmark: there are 5 events over 3 pages, and the address asks for page 9.

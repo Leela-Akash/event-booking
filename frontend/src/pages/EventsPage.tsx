@@ -111,8 +111,10 @@ export default function EventsPage() {
 
       {/* Always in the page, so a change of the count is announced to a screen reader. */}
       <p className="label mt-8" aria-live="polite">
-        {load.status === 'ready' && total > 0
-          ? `${total} ${total === 1 ? 'event' : 'events'} found`
+        {load.status === 'ready'
+          ? total > 0
+            ? `${total} ${total === 1 ? 'event' : 'events'} found`
+            : 'No events found'
           : ''}
       </p>
 
