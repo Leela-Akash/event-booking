@@ -28,6 +28,12 @@ export function formatDateTime(iso: string): string {
   return `${found.weekday}, ${found.day} ${found.month} ${found.year}, ${clock(found)}`;
 }
 
+/** Just the date, "Sat, 19 Dec 2026", in the viewer's time zone. Skeleton: empty. */
+export function formatDate(iso: string): string {
+  void iso;
+  return '';
+}
+
 /** Just the time, "7:30 PM", in the viewer's time zone. */
 export function formatTime(iso: string): string {
   return clock(parts(iso, CLOCK));
