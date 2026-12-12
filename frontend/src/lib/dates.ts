@@ -10,6 +10,17 @@ export function formatTime(iso: string): string {
   return '';
 }
 
+/**
+ * The time with the zone's own short name, "7:30 PM IST" for a viewer in India and "9:00 AM EST"
+ * for one in New York. A zone with no short name of its own is written as an offset, "GMT+4".
+ * The zone defaults to the viewer's; a test or a caller can name one. Skeleton: empty.
+ */
+export function formatTimeWithZone(iso: string, timeZone?: string): string {
+  void iso;
+  void timeZone;
+  return '';
+}
+
 export interface DateTile {
   /** "19" */
   day: string;
