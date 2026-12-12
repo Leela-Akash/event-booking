@@ -70,6 +70,7 @@ event-booking/
 ├── docker/ and docker-compose.yml   local PostgreSQL on port 5433
 ├── prompts/                   exported AI chats (see below)
 ├── scripts/verify-ai-trailers.sh    checks that commits carry the AI co-author trailer
+├── scripts/redact-prompts.mjs       redacts secrets and personal emails in prompts/
 └── .github/workflows/ci.yml   backend, frontend and API-types jobs
 ```
 
@@ -328,6 +329,10 @@ _I wrote these points myself and used Claude to tidy the wording; that conversat
 
 ## The `prompts/` folder
 
-`prompts/` holds every AI chat used to build this project (ChatGPT, Claude chat and Claude Code, one folder each), exported unedited. The only change made to them is that secrets were redacted.
+`prompts/` holds every AI chat used to build this project (ChatGPT, Claude chat and Claude Code, one folder each), exported unedited. The only changes made to them are redactions: secrets (passwords, login tokens, keys) were replaced with `[REDACTED]`, and personal email addresses with `[REDACTED-EMAIL]`.
+
+- `prompts/claude-code/` has the readable `.txt` exports of the Claude Code sessions.
+- `prompts/claude-code/raw/` holds the full Claude Code transcripts (`.jsonl`, one per session, plus the transcripts of the subagents each session started), exactly as Claude Code wrote them apart from those redactions.
+- `scripts/redact-prompts.mjs` is the script that does the redacting. `node scripts/redact-prompts.mjs scan` counts what it would redact (it never prints a value) and `apply` redacts it. It leaves example addresses and file paths alone.
 
 The ChatGPT planning chat is also available as a share link: https://chatgpt.com/share/6b1d91fb-f1f4-83ec-8fa2-623078221ef3

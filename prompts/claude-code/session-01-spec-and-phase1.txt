@@ -3785,7 +3785,7 @@
   Ran 1 shell command (ctrl+o to expand)
 
 ● Neither branch was pushed. GitHub rejected both with GH007, because the
-  commits carry the email in your git config (2300030412@kluniversity.in) and
+  commits carry the email in your git config ([REDACTED-EMAIL]) and
   your account blocks pushes that expose a private email. origin is added, so
   the remote is set up.
 
