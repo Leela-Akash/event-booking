@@ -46,7 +46,11 @@ export default function LoginPage() {
 
   const show = (next: FormErrors<Field>) => {
     setErrors(next);
-    const first = FIELDS.find((field) => next.fields[field]);
+    // A failure about a field goes to that field. One about the whole form (wrong password, too
+    // many attempts, no connection) has no field, and the button that was pressed is disabled while
+    // the request runs, so a browser drops focus to the page: put it where the next try starts with the password.
+    const first =
+      FIELDS.find((field) => next.fields[field]) ?? (next.form ? 'password' : undefined);
     if (first) focusField(first);
   };
 

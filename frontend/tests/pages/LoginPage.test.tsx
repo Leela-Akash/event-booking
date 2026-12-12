@@ -256,6 +256,15 @@ describe('LoginPage: when logging in fails', () => {
     expect(storedSession()).toBeNull();
   });
 
+  it('puts the cursor back in the password field, so the keyboard user is not left at the top of the page', async () => {
+    // The button the user pressed is disabled while the request runs; a browser then drops focus
+    // to the page. A failure with no field of its own moves it to where the next try starts.
+    await failWith(401, ERROR.invalidCredentials);
+
+    await screen.findByRole('alert');
+    expect(password()).toHaveFocus();
+  });
+
   it('does not call a wrong password an expired session', async () => {
     await failWith(401, ERROR.invalidCredentials);
 

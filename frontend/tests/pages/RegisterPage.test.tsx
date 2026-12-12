@@ -309,6 +309,20 @@ describe('RegisterPage: when creating the account fails', () => {
     },
   );
 
+  it('puts the cursor in the first field after a failure that is not about a field, so the keyboard user is not left at the top of the page', async () => {
+    server.use(
+      http.post(apiUrl('/auth/register'), () =>
+        failure(500, ERROR.internal.code, ERROR.internal.message),
+      ),
+    );
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/register' });
+
+    await submit(user);
+
+    await screen.findByRole('alert');
+    expect(nameField()).toHaveFocus();
+  });
+
   it('says so, in plain words, when the server cannot be reached', async () => {
     server.use(http.post(apiUrl('/auth/register'), () => HttpResponse.error()));
     const { user } = renderRoutes(<AuthRoutes />, { route: '/register' });
