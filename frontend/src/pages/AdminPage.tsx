@@ -107,18 +107,34 @@ export default function AdminPage() {
     heading.current?.focus();
   }, [answer]);
 
-  const saved = (message: string) => {
-    setNotice(null);
-    setAnnouncement(message);
-    setDialog(null);
-    setRefresh((count) => count + 1);
-  };
+  // A message written while a dialog is still open lands in a page that is hidden from a screen
+  // reader (aria-hidden and inert), and a live region that changes while hidden is never spoken.
+  // So it waits until the dialog has been removed and the page is reachable again.
+  const afterDialog = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (dialog !== null || afterDialog.current === null) return;
+    const show = afterDialog.current;
+    afterDialog.current = null;
+    show();
+  }, [dialog]);
 
-  const refused = useCallback((message: string) => {
-    setNotice(message);
-    setDialog(null);
-    setRefresh((count) => count + 1);
-  }, []);
+  const say = useCallback(
+    (show: () => void) => {
+      if (dialog === null) show();
+      else afterDialog.current = show;
+      setDialog(null);
+      setRefresh((count) => count + 1);
+    },
+    [dialog],
+  );
+
+  const saved = (message: string) =>
+    say(() => {
+      setNotice(null);
+      setAnnouncement(message);
+    });
+
+  const refused = useCallback((message: string) => say(() => setNotice(message)), [say]);
 
   const deleted = (event: ApiEvent) => {
     setNotice(null);

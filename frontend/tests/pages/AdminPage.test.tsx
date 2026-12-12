@@ -493,6 +493,56 @@ describe('AdminPage: deleting an event', () => {
   });
 });
 
+describe('AdminPage: announcing a result only once the page is reachable again', () => {
+  /**
+   * Records, each time text is put into the "Admin updates" region, whether the region sat inside
+   * something marked aria-hidden at that moment. A live region that changes while it is hidden is
+   * not spoken, and un-hiding it afterwards does not make it speak.
+   */
+  function watchAnnouncements() {
+    const hiddenWhenWritten: boolean[] = [];
+    const original = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!;
+    Object.defineProperty(Node.prototype, 'textContent', {
+      configurable: true,
+      get: original.get,
+      set(this: Node, value: string) {
+        const element = this as Element;
+        if (
+          value !== '' &&
+          element.getAttribute?.('aria-label') === 'Admin updates' &&
+          element.getAttribute('role') === 'status'
+        ) {
+          hiddenWhenWritten.push(element.closest('[aria-hidden="true"]') !== null);
+        }
+        original.set!.call(this, value);
+      },
+    });
+    return {
+      hiddenWhenWritten,
+      stop: () => Object.defineProperty(Node.prototype, 'textContent', original),
+    };
+  }
+
+  it('says "saved" after the dialog has gone and the page is no longer hidden, not while it still is', async () => {
+    const event = jazz();
+    server.use(adminLists([event], [{ ...event, name: 'Jazz Night II' }]), acceptUpdate(event));
+    const { user } = renderAdmin();
+    await settled();
+    const watch = watchAnnouncements();
+    try {
+      await user.click(screen.getByRole('button', { name: 'Edit Jazz Night' }));
+      await user.type(field('Name'), ' II');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(updates()).toHaveTextContent('Event Jazz Night II saved'));
+    } finally {
+      watch.stop();
+    }
+
+    expect(watch.hiddenWhenWritten.length).toBeGreaterThan(0);
+    expect(watch.hiddenWhenWritten).not.toContain(true);
+  });
+});
+
 describe('AdminPage: a re-read that was already on its way', () => {
   it('does not bring back an event that was deleted after the re-read began', async () => {
     const [first, second, third] = [
