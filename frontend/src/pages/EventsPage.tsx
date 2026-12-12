@@ -138,7 +138,26 @@ export default function EventsPage() {
         </div>
       ) : null}
 
-      {load.status === 'ready' && events.length === 0 ? (
+      {load.status === 'ready' && events.length === 0 && total > 0 ? (
+        // The address asks for a page past the last one (an old bookmark, or events that have since
+        // started): there are events, just none here, so the way back to them is offered.
+        <div className="mt-4 max-w-xl">
+          <h2 className="font-display text-3xl font-semibold">There are no events on this page</h2>
+          <p className="mt-2 text-ink-2">
+            There {total === 1 ? 'is 1 event' : `are ${total} events`} in all, on earlier pages.
+          </p>
+          <div className="mt-4">
+            <Button
+              variant="secondary"
+              onClick={() => setParams(filtersToSearchParams({ ...filters, page: 1 }))}
+            >
+              Go to the first page
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {load.status === 'ready' && events.length === 0 && total === 0 ? (
         <div className="mt-4 max-w-xl">
           <h2 className="font-display text-3xl font-semibold">
             {hasFilters(filters) ? 'No events match your search' : 'No upcoming events yet'}
