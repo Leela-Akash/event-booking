@@ -1,4 +1,6 @@
-import type { CountdownStyle } from './countdown';
+import { useSyncExternalStore } from 'react';
+import { EVENT_STARTED, formatCountdown, type CountdownStyle } from './countdown';
+import { subscribeToTicker } from './ticker';
 
 export interface Countdown {
   /** The text from formatCountdown. */
@@ -8,11 +10,12 @@ export interface Countdown {
 }
 
 /**
- * A live countdown to an instant. The component re-renders only when the text changes, not on
- * every tick. Skeleton: says nothing and never starts.
+ * A live countdown to an instant. The snapshot is the text itself, so the component renders again
+ * only when the words change (once a minute for most of the time), not on every tick.
  */
 export function useCountdown(startsAt: string, style: CountdownStyle = 'short'): Countdown {
-  void startsAt;
-  void style;
-  return { label: '', started: false };
+  const label = useSyncExternalStore(subscribeToTicker, () =>
+    formatCountdown(Date.parse(startsAt) - Date.now(), style),
+  );
+  return { label, started: label === EVENT_STARTED };
 }
