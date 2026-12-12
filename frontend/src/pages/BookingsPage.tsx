@@ -33,17 +33,23 @@ export default function BookingsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const focusAfterMove = useRef<string | null>(null);
+  // True while a read of the list is on its way. An answer that left before a cancel was made would
+  // put the cancelled ticket back, so a cancel that lands during a read asks for a fresh one.
+  const reading = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
+    reading.current = true;
     listMyBookings({ signal: controller.signal }).then(
       (bookings) => {
         if (!controller.signal.aborted) {
+          reading.current = false;
           setAnswer({ key: requestKey, outcome: { status: 'ready', bookings } });
         }
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
+        reading.current = false;
         const message =
           error instanceof ApiError ? error.message : 'Something went wrong loading your bookings.';
         // A refresh that fails leaves the list that is already there; only a first answer can fail the page.
@@ -82,6 +88,7 @@ export default function BookingsPage() {
           }
         : previous,
     );
+    if (reading.current) setRefresh((count) => count + 1);
   }, []);
 
   const refused = useCallback((message: string) => {

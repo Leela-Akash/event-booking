@@ -57,16 +57,23 @@ export default function AdminPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const focusTitle = useRef(false);
 
+  // True while a read of the table is on its way. An answer that left before a delete was made would
+  // put the deleted event back, so a delete that lands during a read asks for a fresh one.
+  const reading = useRef(false);
+
   useEffect(() => {
     const controller = new AbortController();
+    reading.current = true;
     listAllEvents({ page }, { signal: controller.signal }).then(
       (result) => {
         if (!controller.signal.aborted) {
+          reading.current = false;
           setAnswer({ key: requestKey, outcome: { status: 'ready', page: result } });
         }
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
+        reading.current = false;
         const message =
           error instanceof ApiError ? error.message : 'Something went wrong loading the events.';
         // A re-read that fails leaves the rows that are already there; only a first answer can fail the page.
@@ -138,6 +145,7 @@ export default function AdminPage() {
     // The last event of a later page is gone: that page is now empty, so go back to the one before
     // it, which has events, rather than telling the admin there are none.
     if (events.length === 1 && page > 1) setParams(pageSearch(page - 1));
+    else if (reading.current) setRefresh((count) => count + 1);
   };
 
   const events = load.status === 'ready' ? load.page.data : [];

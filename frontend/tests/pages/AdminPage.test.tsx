@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes, useLocation } from 'react-router';
@@ -490,6 +490,65 @@ describe('AdminPage: deleting an event', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(ADMIN_ERRORS.notFound.message);
     await waitFor(() => expect(bodyRows()).toHaveLength(1));
     expect(bodyRows()[0]).toHaveTextContent('Rock Night');
+  });
+});
+
+describe('AdminPage: a re-read that was already on its way', () => {
+  it('does not bring back an event that was deleted after the re-read began', async () => {
+    const [first, second, third] = [
+      jazz(),
+      rock(),
+      eventNamed('Blues Night', { code: 'BLUES-01' }),
+    ];
+    const slow = gate();
+    let reads = 0;
+    const answer = (events: ReturnType<typeof jazz>[]) =>
+      HttpResponse.json({
+        data: events,
+        pagination: { page: 1, pageSize: 12, total: events.length, totalPages: 1 },
+      });
+    server.use(
+      http.get(apiUrl('/admin/events'), async () => {
+        reads += 1;
+        if (reads === 1) return answer([first, second, third]);
+        // The re-read that the refusal starts: it left before the second delete, so it still lists
+        // the first event, and it is held back until the test lets it go.
+        if (reads === 2) {
+          await slow.opened;
+          return answer([first, third]);
+        }
+        return answer([third]);
+      }),
+      http.delete(apiUrl('/events/:id'), ({ params }) =>
+        params.id === second.id
+          ? failure(
+              ADMIN_ERRORS.notFound.status,
+              ADMIN_ERRORS.notFound.code,
+              ADMIN_ERRORS.notFound.message,
+            )
+          : new HttpResponse(null, { status: 204 }),
+      ),
+    );
+    const { user } = renderAdmin();
+    await settled();
+
+    await user.click(screen.getByRole('button', { name: 'Delete Rock Night' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete event' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(ADMIN_ERRORS.notFound.message);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Jazz Night' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete event' }));
+    await waitFor(() => expect(bodyRows()).toHaveLength(2));
+
+    slow.open();
+    await act(async () => {
+      for (let turn = 0; turn < 10; turn += 1)
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    await waitFor(() => expect(bodyRows()).toHaveLength(1));
+    expect(bodyRows()[0]).toHaveTextContent('Blues Night');
+    expect(screen.queryByRole('button', { name: 'Delete Jazz Night' })).not.toBeInTheDocument();
   });
 });
 

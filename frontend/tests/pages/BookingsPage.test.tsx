@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router';
 import { vi } from 'vitest';
@@ -416,5 +416,61 @@ describe('BookingsPage: when the server refuses', () => {
     expect(alert).toHaveTextContent('Something went wrong. Please try again later.');
     expect(screen.getByRole('listitem', { name: `Booking ${ref(1)}` })).toContainElement(alert);
     expect(listCalls(requests)).toHaveLength(1);
+  });
+});
+
+describe('BookingsPage: a re-read that was already on its way', () => {
+  it('does not bring back a ticket that was cancelled after the re-read began', async () => {
+    const first = bookingAt('Jazz Night', 3 * DAY_MS, { bookingReference: ref(1) });
+    const second = bookingAt('Rock Night', 9 * DAY_MS, { bookingReference: ref(2) });
+    const slow = gate();
+    let reads = 0;
+    server.use(
+      http.get(apiUrl('/bookings/me'), async () => {
+        reads += 1;
+        if (reads === 1) return HttpResponse.json({ data: [first, second] });
+        // The re-read that the refusal starts: it left before the second cancel, so it still has
+        // the second ticket confirmed, and it is held back until the test lets it go.
+        if (reads === 2) {
+          await slow.opened;
+          return HttpResponse.json({ data: [cancelled(first), second] });
+        }
+        return HttpResponse.json({ data: [cancelled(first), cancelled(second)] });
+      }),
+      http.post(apiUrl('/bookings/:id/cancel'), ({ params }) =>
+        params.id === first.id
+          ? failure(
+              CANCEL_ERRORS.alreadyCancelled.status,
+              CANCEL_ERRORS.alreadyCancelled.code,
+              CANCEL_ERRORS.alreadyCancelled.message,
+            )
+          : HttpResponse.json({ data: cancelled(second) }),
+      ),
+    );
+    const { user } = renderBookings();
+    await settled();
+
+    await user.click(cancelButton(1));
+    await user.click(yes());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      CANCEL_ERRORS.alreadyCancelled.message,
+    );
+
+    await user.click(cancelButton(2));
+    await user.click(yes());
+    await waitFor(() =>
+      expect(ticketNames(pastSection())).toContain(`Ticket ${ref(2)}, cancelled`),
+    );
+
+    slow.open();
+    await act(async () => {
+      for (let turn = 0; turn < 10; turn += 1)
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(ticketNames(pastSection())).toContain(`Ticket ${ref(2)}, cancelled`);
+    expect(
+      screen.queryByRole('button', { name: `Cancel booking ${ref(2)}` }),
+    ).not.toBeInTheDocument();
   });
 });
