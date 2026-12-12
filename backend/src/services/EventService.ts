@@ -18,6 +18,12 @@ import type { Paginated } from '../types/pagination';
 import type { Clock } from '../utils/clock';
 
 const eventNotFound = () => new AppError(404, 'EVENT_NOT_FOUND', 'Event not found');
+const editStarted = () =>
+  new AppError(
+    409,
+    'EVENT_STARTED',
+    'This event has already started, so it can no longer be edited',
+  );
 const codeExists = () =>
   new AppError(409, 'EVENT_CODE_EXISTS', 'An event with this code already exists');
 const hasBookings = () =>
@@ -53,17 +59,29 @@ export class EventService {
   }
 
   async update(id: string, input: UpdateEventInput): Promise<Event> {
-    // Existence first, so a missing event is never reported as a bad date.
-    if (!(await this.events.findById(id))) throw eventNotFound();
+    // Read once, so the checks, the update and its diagnosis agree on what "now" is.
+    const now = this.clock();
+
+    // Existence first, so a missing event is never reported as anything else; then whether it
+    // has started, so a started event is never reported as a bad date.
+    const event = await this.events.findById(id);
+    if (!event) throw eventNotFound();
+    if (event.startsAt.getTime() <= now.getTime()) throw editStarted();
     this.assertStartsInFuture(input.startsAt);
+
+    let updated: Event | null;
     try {
-      // null means it was deleted between the lookup and the update.
-      const updated = await this.events.update(id, input);
-      if (!updated) throw eventNotFound();
-      return updated;
+      // ONE conditional statement: the event still exists and still has not started.
+      updated = await this.events.update(id, input, now);
     } catch (error) {
       throw this.translate(error);
     }
+    if (updated) return updated;
+
+    // Nothing changed, so it was deleted, or it started, between the lookup and the update.
+    const current = await this.events.findById(id);
+    if (current && current.startsAt.getTime() <= now.getTime()) throw editStarted();
+    throw eventNotFound();
   }
 
   async delete(id: string): Promise<void> {
