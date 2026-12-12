@@ -1,9 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { subscribeToTicker } from './ticker';
 
-/** The current time in milliseconds, refreshed every second from the shared ticker. */
+/** The time now in milliseconds, whole seconds, kept current by the shared one-second clock. */
 export function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => subscribeToTicker(() => setNow(Date.now())), []);
-  return now;
+  return useSyncExternalStore(subscribeToTicker, () => Math.floor(Date.now() / 1000) * 1000);
 }

@@ -16,3 +16,21 @@ export function bookEvent(
     signal: options.signal,
   });
 }
+
+/** The signed-in user's bookings, newest booked first, each with a summary of its event. */
+export function listMyBookings(options: { signal?: AbortSignal } = {}): Promise<Booking[]> {
+  return apiClient.get<Booking[]>('/bookings/me', { signal: options.signal });
+}
+
+/**
+ * Cancels one of the signed-in user's bookings and returns it as cancelled. The seats go back on
+ * sale. Nothing is sent but which booking: the server decides whether it may be cancelled.
+ */
+export function cancelBooking(
+  bookingId: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<Booking> {
+  return apiClient.post<Booking>(`/bookings/${encodeURIComponent(bookingId)}/cancel`, {
+    signal: options.signal,
+  });
+}
