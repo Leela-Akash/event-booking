@@ -162,3 +162,21 @@ describe('email: what the server does to it before it checks it', () => {
     expect(validateRegister({ ...valid, email })).toEqual({ email: MESSAGE.emailTooLong });
   });
 });
+
+describe('lengths are counted in characters, as the server counts them', () => {
+  it('lets a name of 100 emoji through and refuses 101: an emoji is one character, two UTF-16 units', () => {
+    expect(validateRegister({ ...valid, name: '😀'.repeat(60) })).toEqual({});
+    expect(validateRegister({ ...valid, name: '😀'.repeat(100) })).toEqual({});
+    expect(validateRegister({ ...valid, name: '😀'.repeat(101) })).toEqual({
+      name: MESSAGE.nameTooLong,
+    });
+  });
+
+  it('does not call an email "too long" for its UTF-16 length: 245 characters is not over 254', () => {
+    // 285 UTF-16 units but 245 characters, and not an address either way: the server says
+    // "invalid", and so must the form.
+    const email = `${'a'.repeat(200)}${'😀'.repeat(40)}@b.co`;
+
+    expect(validateRegister({ ...valid, email })).toEqual({ email: MESSAGE.emailInvalid });
+  });
+});

@@ -47,7 +47,7 @@ const EMAIL_PATTERN =
 
 const utf8 = new TextEncoder();
 
-/** Characters as a person counts them (an emoji is one), not UTF-16 units. */
+/** Characters as a person counts them (an emoji is one), not UTF-16 units. Zod's max() counts the same way. */
 const characterCount = (value: string) => Array.from(value).length;
 const byteCount = (value: string) => utf8.encode(value).length;
 const hasLetter = (value: string) => /\p{L}/u.test(value);
@@ -60,7 +60,7 @@ const hasDigit = (value: string) => /\d/.test(value);
  */
 function emailError(email: string): string | undefined {
   const normalised = email.trim().toLowerCase();
-  if (normalised.length > MAX_EMAIL_LENGTH) return MESSAGE.emailTooLong;
+  if (characterCount(normalised) > MAX_EMAIL_LENGTH) return MESSAGE.emailTooLong;
   if (!EMAIL_PATTERN.test(normalised)) return MESSAGE.emailInvalid;
   return undefined;
 }
@@ -77,7 +77,7 @@ function newPasswordError(password: string): string | undefined {
 function nameError(name: string): string | undefined {
   const trimmed = name.trim();
   if (trimmed.length === 0) return MESSAGE.nameRequired;
-  if (trimmed.length > MAX_NAME_LENGTH) return MESSAGE.nameTooLong;
+  if (characterCount(trimmed) > MAX_NAME_LENGTH) return MESSAGE.nameTooLong;
   return undefined;
 }
 
