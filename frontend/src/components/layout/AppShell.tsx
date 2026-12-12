@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router';
+import { ErrorBoundary } from '../ErrorBoundary';
 import { NavBar } from './NavBar';
 
 /** The page frame: a skip link, the navigation, then the current page. */
@@ -27,7 +28,9 @@ export function AppShell() {
       </a>
       <NavBar />
       <main id="main" ref={main} tabIndex={-1} className="outline-none">
-        <Outlet />
+        <ErrorBoundary resetKey={location.pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
     </>
   );
