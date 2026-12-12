@@ -303,3 +303,5 @@ All routes are under `/api`. Every error has the same shape: `{ "error": { "code
 ## The `prompts/` folder
 
 `prompts/` holds every AI chat used to build this project (ChatGPT, Claude chat and Claude Code, one folder each), exported unedited. The only change made to them is that secrets were redacted.
+
+The ChatGPT planning chat is also available as a share link: https://chatgpt.com/share/6b1d91fb-f1f4-83ec-8fa2-623078221ef3

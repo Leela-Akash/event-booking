@@ -1,1 +1,5 @@
 * text=auto eol=lf
+
+# prompts/ holds AI-chat exports that are kept byte-for-byte (the .mhtml and .txt files use CRLF), so
+# git must not normalise their line endings.
+prompts/** -text
