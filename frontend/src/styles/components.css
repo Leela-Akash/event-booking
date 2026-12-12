@@ -818,6 +818,58 @@
     padding-left: 1.2rem;
   }
 
+  /* ---------- Discovery: the search slip, the wall of posters, the pager ---------- */
+  .field__select {
+    appearance: none;
+    padding-right: 2.4rem;
+    cursor: pointer;
+    /* A hard ink chevron, drawn here so it is the same on every browser. */
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--color-ink) 50%),
+      linear-gradient(135deg, var(--color-ink) 50%, transparent 50%);
+    background-position:
+      calc(100% - 1.25rem) 50%,
+      calc(100% - 0.85rem) 50%;
+    background-size: 0.4rem 0.4rem;
+    background-repeat: no-repeat;
+  }
+  .filters {
+    display: grid;
+    gap: 0 1rem;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    align-items: start;
+    padding: 1.25rem;
+    background: var(--color-buff);
+    border: 1.5px solid var(--color-ink);
+    border-radius: 2px;
+    box-shadow: 4px 4px 0 var(--color-ink);
+  }
+  .filters__actions {
+    grid-column: 1 / -1;
+    margin-top: 0.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  .results {
+    display: grid;
+    gap: 1.75rem;
+    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+  }
+  .poster--loading {
+    min-height: 26rem;
+    background:
+      repeating-linear-gradient(135deg, transparent 0 10px, rgb(27 21 17 / 0.05) 10px 12px),
+      var(--color-cream);
+  }
+  .pager {
+    margin-top: 2.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.25rem;
+  }
+
   /* ---------- The slip: the card the login and register forms are printed on ---------- */
   .slip {
     border: 1.5px solid var(--color-ink);
