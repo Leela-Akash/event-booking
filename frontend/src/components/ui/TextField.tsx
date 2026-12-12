@@ -6,7 +6,7 @@ interface TextFieldProps {
   name: string;
   value: string;
   onChange: (value: string) => void;
-  type?: 'text' | 'email';
+  type?: 'text' | 'email' | 'date';
   /** A message about this field; marks it invalid and is tied to it for screen readers. */
   error?: string;
   /** Help that is always shown. */

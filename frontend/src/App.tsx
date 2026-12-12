@@ -6,6 +6,7 @@ import { ProtectedRoute } from './components/guards/ProtectedRoute';
 import { AppShell } from './components/layout/AppShell';
 import { AuthProvider } from './context/AuthContext';
 import ComingSoonPage from './pages/ComingSoonPage';
+import EventsPage from './pages/EventsPage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
 import RegisterPage from './pages/RegisterPage';
@@ -36,7 +37,7 @@ export default function App() {
               <Route path="/register" element={<RegisterPage />} />
             </Route>
             <Route element={<ProtectedRoute />}>
-              <Route path="/events" element={<ComingSoonPage title="Events" group="C" />} />
+              <Route path="/events" element={<EventsPage />} />
               <Route path="/bookings" element={<ComingSoonPage title="My bookings" group="E" />} />
             </Route>
             <Route element={<AdminRoute />}>
