@@ -121,6 +121,11 @@ describe('AdminPage: what is on the page', () => {
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent('Old Night');
     expect(rows[0]).toHaveTextContent('Started');
+    // A started event is read-only: it can only be deleted.
+    expect(rows[0]).toHaveTextContent("Started events can't be edited");
+    expect(within(rows[0]!).queryByRole('button', { name: /^edit /i })).not.toBeInTheDocument();
+    expect(within(rows[0]!).getByRole('button', { name: 'Delete Old Night' })).toBeInTheDocument();
+    expect(within(rows[1]!).getByRole('button', { name: 'Edit Jazz Night' })).toBeInTheDocument();
     expect(rows[1]).toHaveTextContent('Jazz Night');
     expect(rows[2]).toHaveTextContent('Rock Night');
     expect(within(rows[1]!).queryByText('Started')).not.toBeInTheDocument();
@@ -293,6 +298,47 @@ describe('AdminPage: editing an event', () => {
     expect(screen.getByRole('button', { name: 'Edit Jazz Night Reloaded' })).toHaveFocus();
   });
 
+  it('when the event started while the dialog was open, says so, closes it, and the row turns read-only', async () => {
+    const event = jazz();
+    server.use(
+      adminLists([event], [{ ...event, startsAt: afterNow(-DAY_MS) }]),
+      refuse(
+        'update',
+        { status: 400, code: 'VALIDATION_ERROR', message: 'Request validation failed' },
+        [{ field: 'startsAt', message: 'Start time must be in the future' }],
+      ),
+    );
+    const { user } = renderAdmin();
+    await settled();
+
+    await user.click(screen.getByRole('button', { name: 'Edit Jazz Night' }));
+    await user.type(field('Name'), ' II');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This event has already started, so it can no longer be edited',
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(bodyRows()[0]).toHaveTextContent("Started events can't be edited"));
+    expect(screen.queryByRole('button', { name: /^edit /i })).not.toBeInTheDocument();
+  });
+
+  it('saving with nothing changed closes the dialog, says nothing, and asks the server for nothing', async () => {
+    server.use(adminList(jazz()));
+    const { requests } = trackRequests();
+    const { user } = renderAdmin();
+    await settled();
+
+    await user.click(screen.getByRole('button', { name: 'Edit Jazz Night' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(0);
+    expect(listCalls(requests)).toHaveLength(1);
+    expect(updates()).toBeEmptyDOMElement();
+    expect(screen.getByRole('button', { name: 'Edit Jazz Night' })).toHaveFocus();
+  });
+
   it("says the event is gone, in the server's words, when saving finds it deleted, and reads again", async () => {
     const event = jazz();
     server.use(adminLists([event], []), refuse('update', ADMIN_ERRORS.notFound));
@@ -301,6 +347,7 @@ describe('AdminPage: editing an event', () => {
     await settled();
 
     await user.click(screen.getByRole('button', { name: 'Edit Jazz Night' }));
+    await user.type(field('Name'), ' II');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(ADMIN_ERRORS.notFound.message);

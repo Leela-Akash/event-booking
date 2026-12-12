@@ -89,17 +89,26 @@ describe('AdminEventRow: what it shows', () => {
     expect(screen.queryByText('Started')).not.toBeInTheDocument();
   });
 
-  it('marks an event that has started, keeps Edit and Delete, and takes Add seats away', () => {
+  it('has no read-only message on an upcoming event, which can be edited', () => {
+    show();
+
+    expect(screen.getByRole('button', { name: 'Edit Jazz Night' })).toBeInTheDocument();
+    expect(screen.queryByText("Started events can't be edited")).not.toBeInTheDocument();
+  });
+
+  it('makes an event that has started read-only: no Edit, no Add seats, only Delete, and says why', () => {
     show(startedEvent('Jazz Night'));
 
     expect(screen.getByText('Started')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit Jazz Night' })).toBeInTheDocument();
-    expect(deleteButton()).toBeInTheDocument();
+    expect(screen.getByText("Started events can't be edited")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^edit /i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /add seats/i })).not.toBeInTheDocument();
+    expect(deleteButton()).toBeInTheDocument();
   });
 
-  it('turns to "Started" and takes Add seats away when the event starts while the page is open', async () => {
+  it('turns read-only when the event starts while the page is open: Edit and Add seats go, the reason appears', async () => {
     show(eventNamed('Jazz Night', { startsAt: afterNow(2_000) }));
+    expect(screen.getByRole('button', { name: 'Edit Jazz Night' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add seats to Jazz Night' })).toBeInTheDocument();
 
     vi.setSystemTime(new Date(NOW.getTime() + 3_000));
@@ -107,7 +116,10 @@ describe('AdminEventRow: what it shows', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /add seats/i })).not.toBeInTheDocument(),
     );
+    expect(screen.queryByRole('button', { name: /^edit /i })).not.toBeInTheDocument();
     expect(screen.getByText('Started')).toBeInTheDocument();
+    expect(screen.getByText("Started events can't be edited")).toBeInTheDocument();
+    expect(deleteButton()).toBeInTheDocument();
   });
 
   it('hands the event to the page when Edit or Add seats is pressed, and sends nothing', async () => {

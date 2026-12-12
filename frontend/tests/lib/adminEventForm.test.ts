@@ -2,6 +2,7 @@ import {
   emptyEventForm,
   eventInputFrom,
   formFromEvent,
+  isUnchanged,
   validateEventForm,
   validateSeatsToAdd,
   type EventFormValues,
@@ -276,6 +277,112 @@ describe('eventInputFrom', () => {
       startsAt: event.startsAt,
       ticketPriceInPaise: event.ticketPriceInPaise,
     });
+  });
+});
+
+describe('editing with the event being edited', () => {
+  const ahead = makeEvent({
+    code: 'JAZZ-01',
+    name: 'Jazz Night',
+    venue: 'Blue Frog, Mumbai',
+    category: 'CONCERT',
+    startsAt: afterNow(5 * DAY_MS),
+    ticketPriceInPaise: 49_950,
+  });
+  // Started two days ago, and not touched in the form.
+  const started = { ...ahead, startsAt: afterNow(-2 * DAY_MS) };
+
+  it('does not check a start that was not changed: it can be in the past', () => {
+    // The same past start is an error when it is not known to be the event's own.
+    expect(validateEventForm(formFromEvent(started), 'edit', NOW_MS)).toHaveProperty('startsAt');
+    expect(validateEventForm(formFromEvent(started), 'edit', NOW_MS, started)).toEqual({});
+  });
+
+  it('still checks a start that was changed', () => {
+    const changed = { ...formFromEvent(started), startsAt: '2026-12-10T19:30' };
+
+    expect(validateEventForm(changed, 'edit', NOW_MS, started)).toEqual({
+      startsAt: FORM_MESSAGES.startsInPast.message,
+    });
+  });
+
+  it('checks every other field as before, whether or not the start was changed', () => {
+    const wrong = { ...formFromEvent(started), name: '  ' };
+
+    expect(validateEventForm(wrong, 'edit', NOW_MS, started)).toEqual({
+      name: FORM_MESSAGES.nameRequired.message,
+    });
+  });
+
+  it('without the event, an edit checks the start as it always did', () => {
+    expect(validateEventForm(formFromEvent(started), 'edit', NOW_MS)).toEqual({
+      startsAt: FORM_MESSAGES.startsInPast.message,
+    });
+  });
+
+  it('sends the start exactly as the event has it when it was not changed, seconds and all', () => {
+    const precise = { ...ahead, startsAt: '2026-12-20T10:00:30.123Z' };
+
+    const body = eventInputFrom(formFromEvent(precise), 'edit', precise);
+
+    expect(body.startsAt).toBe('2026-12-20T10:00:30.123Z');
+  });
+
+  it('sends the new start as an instant when it was changed', () => {
+    const changed = { ...formFromEvent(ahead), startsAt: '2026-12-22T19:30' };
+
+    expect(eventInputFrom(changed, 'edit', ahead).startsAt).toBe('2026-12-22T14:00:00.000Z');
+  });
+
+  it('still sends all six fields: the server wants every one of them on an update', () => {
+    const body = eventInputFrom({ ...formFromEvent(ahead), name: 'Jazz Night II' }, 'edit', ahead);
+
+    expect(body).toEqual({
+      code: 'JAZZ-01',
+      name: 'Jazz Night II',
+      venue: 'Blue Frog, Mumbai',
+      category: 'CONCERT',
+      startsAt: ahead.startsAt,
+      ticketPriceInPaise: 49_950,
+    });
+  });
+});
+
+describe('isUnchanged', () => {
+  const event = makeEvent({
+    code: 'JAZZ-01',
+    name: 'Jazz Night',
+    venue: 'Blue Frog, Mumbai',
+    category: 'CONCERT',
+    startsAt: afterNow(5 * DAY_MS),
+    ticketPriceInPaise: 49_950,
+  });
+
+  it('is true for the form the event itself fills in', () => {
+    expect(isUnchanged(formFromEvent(event), event)).toBe(true);
+  });
+
+  it.each([
+    ['name', { name: 'Jazz Night II' }],
+    ['venue', { venue: 'Elsewhere' }],
+    ['category', { category: 'THEATRE' as const }],
+    ['start', { startsAt: '2026-12-22T19:30' }],
+    ['price', { ticketPriceInPaise: '500' }],
+    ['code', { code: 'JAZZ-02' }],
+  ])('is false when only the %s is different', (_field, change) => {
+    // The same form without the change is "unchanged", so a function that says false to everything fails here.
+    expect(isUnchanged(formFromEvent(event), event)).toBe(true);
+    expect(isUnchanged({ ...formFromEvent(event), ...change }, event)).toBe(false);
+  });
+
+  it('ignores spaces around text, and the letter case of the code, as the server does', () => {
+    const typed = { ...formFromEvent(event), name: ' Jazz Night ', code: ' jazz-01 ' };
+
+    expect(isUnchanged(typed, event)).toBe(true);
+  });
+
+  it('counts the same price written another way as unchanged: 499.50 and 499.5', () => {
+    expect(isUnchanged({ ...formFromEvent(event), ticketPriceInPaise: '499.5' }, event)).toBe(true);
   });
 });
 

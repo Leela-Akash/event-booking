@@ -362,9 +362,49 @@ describe('EventFormDialog: editing', () => {
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ name: 'Jazz Night Reloaded' }));
   });
 
-  it('asks for a new start when the event has already started, and sends nothing until it has one', async () => {
+  it('with nothing changed, sends nothing and asks the page to close: there is nothing to save', async () => {
     const { requests } = trackRequests();
-    const { user } = open({ ...event, startsAt: afterNow(-2 * DAY_MS) });
+    const { user, onClose, onSaved } = open(event);
+
+    await user.click(submit('Save changes'));
+
+    expect(requests).toHaveLength(0);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('sends the start exactly as the event has it when the start was not touched, seconds included', async () => {
+    // The form shows minutes only; sending its text back would quietly move this start by 30 seconds.
+    const precise = { ...event, startsAt: '2026-12-20T10:00:30.123Z' };
+    server.use(acceptUpdate(precise));
+    const { requests } = trackRequests();
+    const { user, onSaved } = open(precise);
+    await user.type(field('Venue'), ' Annex');
+
+    await user.click(submit('Save changes'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+
+    const body = JSON.parse(await requests[0]!.body());
+    expect(body.startsAt).toBe('2026-12-20T10:00:30.123Z');
+    expect(body.venue).toBe('Blue Frog, Mumbai Annex');
+  });
+
+  it('sends the new start as an instant when the start was changed', async () => {
+    server.use(acceptUpdate(event));
+    const { requests } = trackRequests();
+    const { user, onSaved } = open(event);
+    fireEvent.change(field('Starts at'), { target: { value: '2026-12-22T19:30' } });
+
+    await user.click(submit('Save changes'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+
+    expect(JSON.parse(await requests[0]!.body()).startsAt).toBe('2026-12-22T14:00:00.000Z');
+  });
+
+  it('still refuses a start the admin changed to a time that has passed, before sending', async () => {
+    const { requests } = trackRequests();
+    const { user } = open(event);
+    fireEvent.change(field('Starts at'), { target: { value: '2026-12-10T19:30' } });
 
     await user.click(submit('Save changes'));
 
@@ -375,9 +415,64 @@ describe('EventFormDialog: editing', () => {
     expect(field('Starts at')).toHaveFocus();
   });
 
+  it('does not check a start that was not touched, so no start-time message appears on a field nobody edited', async () => {
+    // The event started while the dialog was open: its start is now in the past, and it was not changed.
+    server.use(acceptUpdate(event));
+    const { requests } = trackRequests();
+    const { user } = open({ ...event, startsAt: afterNow(-2 * DAY_MS) });
+    await user.type(field('Name'), ' II');
+
+    await user.click(submit('Save changes'));
+
+    expect(field('Starts at')).not.toHaveAttribute('aria-invalid');
+    // The server has the last word: the request goes out, and what it says is handled below.
+    await waitFor(() => expect(requests).toHaveLength(1));
+  });
+
+  it('when the server refuses an untouched start, says the event has started and tells the page, with no field message', async () => {
+    server.use(
+      refuse('update', VALIDATION_FAILED, [
+        { field: 'startsAt', message: FORM_MESSAGES.startsInPast.message },
+      ]),
+    );
+    const { user, onRefused, onSaved } = open({ ...event, startsAt: afterNow(-2 * DAY_MS) });
+    await user.type(field('Name'), ' II');
+
+    await user.click(submit('Save changes'));
+
+    await waitFor(() =>
+      expect(onRefused).toHaveBeenCalledWith(
+        'This event has already started, so it can no longer be edited',
+      ),
+    );
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(field('Starts at')).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it("still shows the server's start-time message beside the field when the admin did change the start", async () => {
+    server.use(
+      refuse('update', VALIDATION_FAILED, [
+        { field: 'startsAt', message: FORM_MESSAGES.startsInPast.message },
+      ]),
+    );
+    const { user, onRefused } = open(event);
+    fireEvent.change(field('Starts at'), { target: { value: '2026-12-22T19:30' } });
+
+    await user.click(submit('Save changes'));
+
+    await waitFor(() =>
+      expect(field('Starts at')).toHaveAccessibleDescription(
+        expect.stringContaining(FORM_MESSAGES.startsInPast.message),
+      ),
+    );
+    expect(onRefused).not.toHaveBeenCalled();
+  });
+
   it('shows "code already exists" beside the Code field when the new code is taken', async () => {
     server.use(refuse('update', ADMIN_ERRORS.codeExists));
     const { user, onRefused } = open(event);
+    await user.type(field('Code'), '-2');
 
     await user.click(submit('Save changes'));
 
@@ -392,6 +487,7 @@ describe('EventFormDialog: editing', () => {
   it("tells the page, in the server's words, when the event is gone, and shows no message of its own", async () => {
     server.use(refuse('update', ADMIN_ERRORS.notFound));
     const { user, onSaved, onRefused } = open(event);
+    await user.type(field('Name'), ' II');
 
     await user.click(submit('Save changes'));
 
