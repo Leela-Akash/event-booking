@@ -92,7 +92,8 @@ export function filtersToSearchParams(filters: EventFilters): URLSearchParams {
 export function validateEventFilters(filters: EventFilters): FieldErrors<FilterField> {
   const errors: FieldErrors<FilterField> = {};
 
-  if (filters.name.trim().length > MAX_NAME_LENGTH) {
+  // Characters, not UTF-16 units, as the server counts them: an emoji is one.
+  if (Array.from(filters.name.trim()).length > MAX_NAME_LENGTH) {
     errors.name = `Search must be at most ${MAX_NAME_LENGTH} characters`;
   }
 

@@ -149,6 +149,15 @@ describe('searchQueryFrom', () => {
   });
 });
 
+describe('validateEventFilters: the length of the search text', () => {
+  it('counts characters, as the server does, not UTF-16 units: 100 emoji are allowed, 101 are not', () => {
+    expect(validateEventFilters(filters({ name: '😀'.repeat(100) }))).toEqual({});
+    expect(validateEventFilters(filters({ name: '😀'.repeat(101) }))).toEqual({
+      name: 'Search must be at most 100 characters',
+    });
+  });
+});
+
 describe('validateEventFilters', () => {
   it('finds nothing wrong with no filters, or with sensible ones', () => {
     expect(validateEventFilters(EMPTY_FILTERS)).toEqual({});
