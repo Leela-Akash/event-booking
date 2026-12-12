@@ -120,6 +120,13 @@ describe('GET /api/docs/openapi.json (11.2)', () => {
     expect(result.errors).toEqual([]);
   });
 
+  it('tells a caller the limit on the price filters, so a 400 for a huge value is not a surprise', async () => {
+    const response = await request(app).get('/api/docs/openapi.json');
+
+    const description = response.body.paths['/api/events/search'].get.description as string;
+    expect(description).toContain('at most 2147483647');
+  });
+
   it('is exactly the document the code generates, not a stale copy', async () => {
     const response = await request(app).get('/api/docs/openapi.json');
 

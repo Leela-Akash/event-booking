@@ -205,7 +205,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
     tags: ['Events'],
     summary: 'Search upcoming events',
     description:
-      'All filters are optional and combine with AND. `name` and `venue` match part of the text, ignoring case. `minPrice` and `maxPrice` are in paise (100 paise = ₹1). `from` and `to` are ISO 8601 instants with a time zone and are inclusive. Only upcoming events are ever returned.',
+      'All filters are optional and combine with AND. `name` and `venue` match part of the text, ignoring case. `minPrice` and `maxPrice` are in paise (100 paise = ₹1) and must be at most 2147483647, the largest number the database holds; a larger value is a 400. `from` and `to` are ISO 8601 instants with a time zone and are inclusive. Only upcoming events are ever returned.',
     security: bearer,
     request: { query: searchQuerySchema },
     responses: {

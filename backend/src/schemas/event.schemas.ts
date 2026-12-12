@@ -76,6 +76,21 @@ const wholeNumber = (label: string) =>
     .transform(Number)
     .pipe(z.int({ error: `${label} is too large` }));
 
+// The price columns are 32-bit integers and the repository passes the filter straight into the
+// query, so a larger number fails in the database and used to come back as a 500. An event never
+// costs more than MAX_PRICE_IN_PAISE, so a filter this high matches nothing or everything anyway.
+const MAX_INT32 = 2_147_483_647;
+const priceFilter = (label: string) =>
+  z
+    .string()
+    .regex(/^\d+$/, `${label} must be a whole number`)
+    .transform(Number)
+    .pipe(
+      z
+        .number({ error: `${label} must be at most ${MAX_INT32}` })
+        .max(MAX_INT32, `${label} must be at most ${MAX_INT32}`),
+    );
+
 const pagination = {
   page: wholeNumber('page').pipe(z.int().min(1, 'page must be at least 1')).default(1),
   pageSize: wholeNumber('pageSize')
@@ -99,8 +114,8 @@ export const searchQuerySchema = z
     category: z.enum(EVENT_CATEGORIES).optional(),
     from: instant.optional(),
     to: instant.optional(),
-    minPrice: wholeNumber('minPrice').optional(),
-    maxPrice: wholeNumber('maxPrice').optional(),
+    minPrice: priceFilter('minPrice').optional(),
+    maxPrice: priceFilter('maxPrice').optional(),
     ...pagination,
   })
   .superRefine((query, context) => {
