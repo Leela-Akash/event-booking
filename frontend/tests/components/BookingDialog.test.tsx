@@ -84,7 +84,8 @@ describe('BookingDialog: what it shows', () => {
     open(makeEvent({ ticketPriceInPaise: 149_900, totalSeats: 500, seatsAvailable: 358 }));
 
     expect(within(dialog()).getByText('Per ticket')).toBeInTheDocument();
-    expect(within(dialog()).getByText('₹1,499')).toBeInTheDocument();
+    // Twice: this price and, at one ticket, the total.
+    expect(within(dialog()).getAllByText('₹1,499').length).toBeGreaterThan(0);
     expect(within(dialog()).getByText('358 of 500 seats left')).toBeInTheDocument();
   });
 

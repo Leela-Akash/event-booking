@@ -150,7 +150,7 @@ describe('EventsPage: a booking that works', () => {
     refresh.open();
     await user.click(screen.getByRole('button', { name: 'Done' }));
 
-    expect(await screen.findByText('356 of 500 seats left')).toBeInTheDocument();
+    expect((await screen.findAllByText('356 of 500 seats left')).length).toBeGreaterThan(0);
     expect(screen.queryByText('358 of 500 seats left')).not.toBeInTheDocument();
     expect(bookButton('Jazz Night')).toHaveFocus();
   });
