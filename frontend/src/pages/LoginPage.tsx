@@ -7,6 +7,7 @@ import { PasswordField } from '../components/ui/PasswordField';
 import { TextField } from '../components/ui/TextField';
 import { useAuth } from '../context/AuthContext';
 import { formErrorsFrom, type FormErrors } from '../lib/formErrors';
+import { keepReturnTo } from '../lib/returnTo';
 import { useFocusRequest } from '../lib/useFocusRequest';
 import { usePageTitle } from '../lib/usePageTitle';
 import { validateLogin } from '../lib/validation';
@@ -83,7 +84,10 @@ export default function LoginPage() {
       pattern="kolam"
       footer={
         <>
-          New here? <Link to="/register">Create an account</Link>
+          New here?{' '}
+          <Link to="/register" state={keepReturnTo(location.state)}>
+            Create an account
+          </Link>
         </>
       }
     >

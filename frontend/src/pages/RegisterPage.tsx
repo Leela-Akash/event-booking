@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Alert } from '../components/ui/Alert';
 import { AuthCard } from '../components/ui/AuthCard';
 import { Button } from '../components/ui/Button';
@@ -8,6 +8,7 @@ import { PasswordRules } from '../components/ui/PasswordRules';
 import { TextField } from '../components/ui/TextField';
 import { useAuth } from '../context/AuthContext';
 import { formErrorsFrom, type FormErrors } from '../lib/formErrors';
+import { keepReturnTo } from '../lib/returnTo';
 import { useFocusRequest } from '../lib/useFocusRequest';
 import { usePageTitle } from '../lib/usePageTitle';
 import { passwordRules, validateRegister } from '../lib/validation';
@@ -25,6 +26,7 @@ export default function RegisterPage() {
   usePageTitle('Register');
   const { register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const form = useRef<HTMLFormElement>(null);
   const focusField = useFocusRequest(form);
@@ -70,7 +72,11 @@ export default function RegisterPage() {
     setBusy(true);
     try {
       const { loggedIn } = await register(input);
-      if (!loggedIn) navigate('/login', { replace: true, state: { registered: true } });
+      if (!loggedIn)
+        navigate('/login', {
+          replace: true,
+          state: { ...keepReturnTo(location.state), registered: true },
+        });
     } catch (error) {
       show(
         formErrorsFrom(error, {
@@ -93,7 +99,10 @@ export default function RegisterPage() {
       pattern="bagru"
       footer={
         <>
-          Already have an account? <Link to="/login">Log in</Link>
+          Already have an account?{' '}
+          <Link to="/login" state={keepReturnTo(location.state)}>
+            Log in
+          </Link>
         </>
       }
     >

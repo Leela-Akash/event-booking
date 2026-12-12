@@ -371,3 +371,57 @@ describe('LoginPage: notices from before', () => {
     );
   });
 });
+
+describe('LoginPage: switching to the other form does not forget where the visitor was going', () => {
+  async function fillRegister(user: User) {
+    await user.type(screen.getByLabelText('Name'), 'Meera Iyer');
+    await user.type(screen.getByLabelText('Email'), 'meera@example.com');
+    await user.type(screen.getByLabelText('Password'), 'Secret123');
+    await user.click(screen.getByRole('button', { name: /^create account/i }));
+  }
+
+  async function sentToLoginFrom(route: string) {
+    const rendered = renderRoutes(<AuthRoutes />, { route });
+    expect(await screen.findByRole('heading', { name: 'Log in' })).toBeInTheDocument();
+    return rendered;
+  }
+
+  it('lands on the page they were going to after they register instead of logging in', async () => {
+    const { user } = await sentToLoginFrom('/bookings');
+
+    await user.click(screen.getByRole('link', { name: 'Create an account' }));
+    await fillRegister(user);
+
+    expect(await screen.findByRole('heading', { name: 'Bookings page' })).toBeInTheDocument();
+    expect(screen.getByText('at /bookings')).toBeInTheDocument();
+  });
+
+  it('lands there too after going to register and back to log in', async () => {
+    const { user } = await sentToLoginFrom('/bookings');
+
+    await user.click(screen.getByRole('link', { name: 'Create an account' }));
+    await user.click(screen.getByRole('link', { name: 'Log in' }));
+    await submit(user);
+
+    expect(await screen.findByRole('heading', { name: 'Bookings page' })).toBeInTheDocument();
+  });
+
+  it('still lands there when the sign-in right after registering failed and they log in by hand', async () => {
+    const { user } = await sentToLoginFrom('/bookings');
+    server.use(
+      http.post(apiUrl('/auth/login'), () =>
+        failure(500, ERROR.internal.code, ERROR.internal.message),
+      ),
+    );
+
+    await user.click(screen.getByRole('link', { name: 'Create an account' }));
+    await fillRegister(user);
+    expect(await screen.findByRole('status')).toHaveTextContent('Your account was created');
+    server.use(
+      http.post(apiUrl('/auth/login'), () => HttpResponse.json({ data: makeLoginResult() })),
+    );
+    await submit(user, { email: 'meera@example.com', password: 'Secret123' });
+
+    expect(await screen.findByRole('heading', { name: 'Bookings page' })).toBeInTheDocument();
+  });
+});
