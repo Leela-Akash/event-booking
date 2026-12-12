@@ -298,7 +298,33 @@ All routes are under `/api`. Every error has the same shape: `{ "error": { "code
 
 ## My AI Usage
 
-<!-- Written by Akash himself -->
+**Tools I used**
+- **Claude Code** (Sonnet 5.5) with the **ecc plugin**: its Fact-Forcing Gate hooks made the AI explain what it was about to change before editing a file, its reviewer agents checked the code, and Chrome DevTools let it test the app in a real browser.
+- **Claude (chat)** as my reviewer and mentor: I discussed every plan and pull request there before deciding.
+- **ChatGPT** for some prompting help and for clarifying parts of the brief at the start.
+
+**How I worked with AI**
+I have been using AI tools for about three years, and my habit is simple: I share my complete idea, my thoughts and what I feel about the approach, read what the AI says, and then I make the final decision. AI can write almost all the code, but the ideas, what to build and what not to build, and which way is more efficient still come from a human. Choosing ecc and its reviewers, and insisting on strict test-first development, was my decision.
+
+**Examples of what AI helped with**
+Booking seats in one atomic database statement so two people can never get the last seat, the concurrency tests, the railway-ticket design, the Swagger docs with generated frontend types, and the deployment on Neon, Render and Vercel.
+
+**Decisions I made**
+Returning 404 instead of 403 for other people's bookings, capping seats at 1,000,000, blocking deletion of events that have bookings, merge commits only, and showing the QR as a "Booking ref" rather than an entry pass.
+
+**How I checked the AI's work**
+Every feature started with a failing test committed before the code (1,606 tests now). CI checks types and API drift, I read every pull request before merging it myself, and I tested the live site by hand after deploying.
+
+**Mistakes I caught**
+The AI broke the co-author trailers once, amended a commit without asking me, wrote a concurrency test too weak to catch a real bug, and missed that the API still allowed editing an event that had started. Review and tests caught all of these.
+
+**Safety**
+I never share data blindly. Before pasting anything into an AI chat I check it is safe: no API keys, passwords or database URLs. Secrets went only into the hosting dashboards.
+
+**Impact and what I learned**
+AI made me much faster, but the quality came from the rules I set and from checking its work, not from the AI alone. AI is a strong partner when a human stays in charge.
+
+_I wrote these points myself and used Claude to tidy the wording; that conversation is in `prompts/claude-chat/`._
 
 ## The `prompts/` folder
 
