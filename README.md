@@ -336,3 +336,5 @@ _I wrote these points myself and used Claude to tidy the wording; that conversat
 - `scripts/redact-prompts.mjs` is the script that does the redacting. `node scripts/redact-prompts.mjs scan` counts what it would redact (it never prints a value) and `apply` redacts it. It leaves example addresses and file paths alone.
 
 The ChatGPT planning chat is also available as a share link: https://chatgpt.com/share/6b1d91fb-f1f4-83ec-8fa2-623078221ef3
+
+The Claude chat app only saves the messages loaded on screen, so the thread was saved twice; the two files overlap.
