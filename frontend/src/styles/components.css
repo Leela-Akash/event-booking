@@ -1126,6 +1126,16 @@
     background: var(--color-buff);
     border-bottom: 1.5px solid var(--color-ink);
   }
+  /* The event's own cell is a row header, but it is not styled as a column heading. */
+  .admin-table th.admin-table__rowhead {
+    padding: 0.8rem 0.9rem;
+    font: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    vertical-align: top;
+    background: none;
+    border-bottom: 1px solid rgb(27 21 17 / 0.25);
+  }
   .admin-table td {
     padding: 0.8rem 0.9rem;
     vertical-align: top;

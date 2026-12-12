@@ -96,11 +96,11 @@ export function AdminEventRow({
   return (
     <>
       <tr className="admin-table__row">
-        <td data-label="Event">
+        <th scope="row" className="admin-table__rowhead" data-label="Event">
           <p className="admin-table__name">{event.name}</p>
           <p className="admin-table__code">{event.code}</p>
           <p className="admin-table__venue">{event.venue}</p>
-        </td>
+        </th>
         <td data-label="Starts">
           <p>{formatDate(event.startsAt)}</p>
           <p className="admin-table__time">{formatTimeWithZone(event.startsAt)}</p>
