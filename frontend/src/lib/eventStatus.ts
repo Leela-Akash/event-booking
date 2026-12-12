@@ -20,3 +20,12 @@ export function eventStatus(event: StatusInput, nowMs: number): EventStatus {
   if (event.seatsAvailable <= Math.max(LOW_SEATS, event.totalSeats * LOW_SHARE)) return 'low';
   return 'available';
 }
+
+/** The seats, in words, for a card or a dialog: "358 of 500 seats left", "Only 12 of 500 seats left". */
+export function seatsLine(status: EventStatus, left: number, total: number): string {
+  if (status === 'soldout') return 'No seats left';
+  if (status === 'started') return 'Booking closed';
+  return status === 'low'
+    ? `Only ${left} of ${total} seats left`
+    : `${left} of ${total} seats left`;
+}
