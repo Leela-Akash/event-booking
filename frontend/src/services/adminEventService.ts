@@ -16,61 +16,43 @@ export interface NewEventInput extends EventInput {
   totalSeats: number;
 }
 
-const PLACEHOLDER: ApiEvent = {
-  id: '',
-  code: '',
-  name: '',
-  venue: '',
-  category: 'OTHER',
-  startsAt: '',
-  ticketPriceInPaise: 0,
-  totalSeats: 0,
-  seatsAvailable: 0,
-  createdAt: '',
-  updatedAt: '',
-};
-
-/** Every event, past ones too, soonest first, a page at a time. Skeleton: an empty page. */
+/** Every event, past ones too, soonest first, a page at a time. The first page needs no query. */
 export function listAllEvents(
   query: { page?: number } = {},
   options: { signal?: AbortSignal } = {},
 ): Promise<Page<ApiEvent>> {
-  void query;
-  void options;
-  return Promise.resolve({
-    data: [],
-    pagination: { page: 1, pageSize: 12, total: 0, totalPages: 0 },
+  return apiClient.getPage<ApiEvent>('/admin/events', {
+    query: { page: query.page !== undefined && query.page > 1 ? query.page : undefined },
+    signal: options.signal,
   });
 }
 
-/** Creates an event with every seat available. Skeleton: a placeholder, not a rejection. */
+/** Creates an event with every seat available. */
 export function createEvent(
   input: NewEventInput,
   options: { signal?: AbortSignal } = {},
 ): Promise<ApiEvent> {
-  void input;
-  void options;
-  void apiClient;
-  return Promise.resolve(PLACEHOLDER);
+  return apiClient.post<ApiEvent>('/events', { body: input, signal: options.signal });
 }
 
-/** Changes an event's details. The seat counts cannot be sent. */
+/**
+ * Changes an event's details. The server requires all six fields on every update and checks the
+ * start is in the future each time. The seat counts cannot be sent.
+ */
 export function updateEvent(
   id: string,
   input: EventInput,
   options: { signal?: AbortSignal } = {},
 ): Promise<ApiEvent> {
-  void id;
-  void input;
-  void options;
-  return Promise.resolve(PLACEHOLDER);
+  return apiClient.put<ApiEvent>(`/events/${encodeURIComponent(id)}`, {
+    body: input,
+    signal: options.signal,
+  });
 }
 
-/** Deletes an event that has no bookings. Skeleton: resolves without asking the server. */
+/** Deletes an event that has no bookings. */
 export function deleteEvent(id: string, options: { signal?: AbortSignal } = {}): Promise<void> {
-  void id;
-  void options;
-  return Promise.resolve();
+  return apiClient.delete(`/events/${encodeURIComponent(id)}`, { signal: options.signal });
 }
 
 /** Adds seats to an event that has not started: both the total and the seats left grow. */
@@ -79,8 +61,8 @@ export function addSeats(
   seats: number,
   options: { signal?: AbortSignal } = {},
 ): Promise<ApiEvent> {
-  void id;
-  void seats;
-  void options;
-  return Promise.resolve(PLACEHOLDER);
+  return apiClient.post<ApiEvent>(`/events/${encodeURIComponent(id)}/add-seats`, {
+    body: { seats },
+    signal: options.signal,
+  });
 }

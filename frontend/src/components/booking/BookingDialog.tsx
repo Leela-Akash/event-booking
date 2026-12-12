@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   bookingTotal,
@@ -12,6 +12,7 @@ import { seatsLine, type EventStatus } from '../../lib/eventStatus';
 import { formErrorsFrom } from '../../lib/formErrors';
 import { formatMoney, moneyParts } from '../../lib/money';
 import { useCountdown } from '../../lib/useCountdown';
+import { useDialogKeys, useModalBackdrop } from '../../lib/useModal';
 import { useEventStatus } from '../../lib/useEventStatus';
 import { ApiError } from '../../services/apiError';
 import { bookEvent } from '../../services/bookingService';
@@ -35,38 +36,6 @@ interface BookingDialogProps {
 
 /** Why booking is shut, when the server has told us something the page has not caught up with yet. */
 type Shut = { reason: 'soldout' | 'started' | 'gone'; seats: number };
-
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/** Everything else on the page is put out of reach while the dialog is open, and given back after. */
-function useModalBackdrop(layer: RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    const own = layer.current;
-    const others = Array.from(document.body.children).filter(
-      (element): element is HTMLElement => element instanceof HTMLElement && element !== own,
-    );
-    const before = others.map((element) => ({
-      element,
-      hidden: element.getAttribute('aria-hidden'),
-      inert: element.hasAttribute('inert'),
-    }));
-    for (const element of others) {
-      element.setAttribute('aria-hidden', 'true');
-      element.setAttribute('inert', '');
-    }
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = overflow;
-      for (const { element, hidden, inert } of before) {
-        if (hidden === null) element.removeAttribute('aria-hidden');
-        else element.setAttribute('aria-hidden', hidden);
-        if (!inert) element.removeAttribute('inert');
-      }
-    };
-  }, [layer]);
-}
 
 /** One reason in words for each way booking can be shut, and the label of the disabled button. */
 const SHUT_COPY = {
@@ -144,36 +113,7 @@ export function BookingDialog({ event, onClose, onBooked, onRefused }: BookingDi
     (button && !button.disabled ? button : heading.current)?.focus();
   }, [refocus]);
 
-  // Escape and Tab are read on the page, not on a control, so they work wherever the cursor is.
-  useEffect(() => {
-    function onKeyDown(keyboard: KeyboardEvent) {
-      if (keyboard.key === 'Escape') {
-        if (!busy) {
-          keyboard.preventDefault();
-          onClose();
-        }
-        return;
-      }
-      if (keyboard.key !== 'Tab' || !panel.current) return;
-      const stops = Array.from(panel.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-      const first = stops[0];
-      const last = stops[stops.length - 1];
-      if (!first || !last) {
-        keyboard.preventDefault();
-        return;
-      }
-      const here = stops.indexOf(document.activeElement as HTMLElement);
-      if (keyboard.shiftKey && here <= 0) {
-        keyboard.preventDefault();
-        last.focus();
-      } else if (!keyboard.shiftKey && (here === -1 || here === stops.length - 1)) {
-        keyboard.preventDefault();
-        first.focus();
-      }
-    }
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [busy, onClose]);
+  useDialogKeys(panel, busy, onClose);
 
   async function submit() {
     if (busy || reason !== null) return;

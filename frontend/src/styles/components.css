@@ -1099,4 +1099,66 @@
     gap: 0.6rem;
     margin-top: 0.25rem;
   }
+
+  /* ---------- Admin: the event table and the forms in dialogs ---------- */
+  .admin-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .admin-table-wrap {
+    overflow-x: auto;
+  }
+  .admin-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    background: var(--color-cream);
+    border: 1.5px solid var(--color-ink);
+  }
+  .admin-table th {
+    padding: 0.6rem 0.9rem;
+    font: 600 0.75rem/1 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    background: var(--color-buff);
+    border-bottom: 1.5px solid var(--color-ink);
+  }
+  .admin-table td {
+    padding: 0.8rem 0.9rem;
+    vertical-align: top;
+    border-bottom: 1px solid rgb(27 21 17 / 0.25);
+  }
+  .admin-table__name {
+    font-weight: 600;
+  }
+  .admin-table__code,
+  .admin-table__time {
+    font: 500 0.8125rem/1.4 var(--font-mono);
+    color: var(--color-ink-2);
+  }
+  .admin-table__venue {
+    font-size: 0.875rem;
+    color: var(--color-ink-2);
+  }
+  .admin-table__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  .admin-table__readonly {
+    flex-basis: 100%;
+    font-size: 0.8125rem;
+    color: var(--color-ink-2);
+  }
+  .dialog--form {
+    width: min(100%, 36rem);
+  }
+  .dialog__form {
+    display: grid;
+    gap: 0.25rem;
+  }
 }

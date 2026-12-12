@@ -282,7 +282,8 @@ describe('EventFormDialog: creating', () => {
 
   it('puts the page behind it out of reach while open, and gives it back after', () => {
     const { unmount } = open();
-    const page = screen.getByTestId('page');
+    // The dialog hides what sits beside it in the body, which is the container the page is in.
+    const page = screen.getByTestId('page').parentElement!;
 
     expect(page).toHaveAttribute('aria-hidden', 'true');
     expect(page).toHaveAttribute('inert');
@@ -295,15 +296,15 @@ describe('EventFormDialog: creating', () => {
     expect(document.body.style.overflow).not.toBe('hidden');
   });
 
-  it('keeps Tab inside: after the last button it goes to the first field, and back the other way', async () => {
+  it('keeps Tab inside: after the last button (Cancel) it goes to the first field, and back the other way', async () => {
     const { user } = open();
 
-    submit().focus();
+    cancel().focus();
     await user.tab();
     expect(field('Code')).toHaveFocus();
 
     await user.tab({ shift: true });
-    expect(submit()).toHaveFocus();
+    expect(cancel()).toHaveFocus();
   });
 });
 

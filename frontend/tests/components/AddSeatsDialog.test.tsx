@@ -40,7 +40,8 @@ describe('AddSeatsDialog', () => {
     const dialog = screen.getByRole('dialog', { name: 'Add seats' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(within(dialog).getByRole('heading', { level: 2, name: 'Add seats' })).toHaveFocus();
-    expect(screen.getByTestId('page')).toHaveAttribute('aria-hidden', 'true');
+    // The dialog hides what sits beside it in the body, which is the container the page is in.
+    expect(screen.getByTestId('page').parentElement).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('says which event, and how many seats it has now', () => {

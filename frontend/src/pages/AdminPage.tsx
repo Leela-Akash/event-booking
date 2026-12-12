@@ -1,9 +1,245 @@
-import ComingSoonPage from './ComingSoonPage';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { AddSeatsDialog } from '../components/admin/AddSeatsDialog';
+import { AdminEventRow } from '../components/admin/AdminEventRow';
+import { EventFormDialog } from '../components/admin/EventFormDialog';
+import { Alert } from '../components/ui/Alert';
+import { Button } from '../components/ui/Button';
+import { Pagination } from '../components/ui/Pagination';
+import { usePageTitle } from '../lib/usePageTitle';
+import { listAllEvents } from '../services/adminEventService';
+import type { Page } from '../services/apiClient';
+import { ApiError } from '../services/apiError';
+import type { ApiEvent } from '../services/types';
+
+type Outcome = { status: 'failed'; message: string } | { status: 'ready'; page: Page<ApiEvent> };
+
+type Load = { status: 'loading' } | Outcome;
+
+type Dialog =
+  { kind: 'create' } | { kind: 'edit'; event: ApiEvent } | { kind: 'seats'; event: ApiEvent };
+
+/** A control that is gone, or disabled, cannot hold the cursor. */
+const canTakeFocus = (element: HTMLElement | null): element is HTMLElement =>
+  element !== null &&
+  element.isConnected &&
+  !(element instanceof HTMLButtonElement && element.disabled);
 
 /**
  * The administrator's event table: every event, past ones too, with create, edit, add seats and
- * delete. Skeleton: still the placeholder, so the route, the title and the guard tests keep working.
+ * delete. After a change the table is read again in place, with the rows kept on screen.
  */
 export default function AdminPage() {
-  return <ComingSoonPage title="Admin" group="F" />;
+  usePageTitle('Admin');
+  const [params, setParams] = useSearchParams();
+  const asked = Number(params.get('page'));
+  const page = Number.isInteger(asked) && asked >= 1 ? asked : 1;
+
+  const [attempt, setAttempt] = useState(0);
+  // Asking again after a change or a refusal: the rows stay on screen while the new answer comes.
+  const [refresh, setRefresh] = useState(0);
+  // The answer is kept with the request it answers, so a new page or attempt is "loading".
+  const requestKey = `${page}#${attempt}`;
+  const [answer, setAnswer] = useState<{ key: string; outcome: Outcome } | null>(null);
+  const load: Load = answer?.key === requestKey ? answer.outcome : { status: 'loading' };
+
+  const [notice, setNotice] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusTitle = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listAllEvents({ page }, { signal: controller.signal }).then(
+      (result) => {
+        if (!controller.signal.aborted) {
+          setAnswer({ key: requestKey, outcome: { status: 'ready', page: result } });
+        }
+      },
+      (error: unknown) => {
+        if (controller.signal.aborted) return;
+        const message =
+          error instanceof ApiError ? error.message : 'Something went wrong loading the events.';
+        // A re-read that fails leaves the rows that are already there; only a first answer can fail the page.
+        setAnswer((previous) =>
+          previous?.key === requestKey && previous.outcome.status === 'ready'
+            ? previous
+            : { key: requestKey, outcome: { status: 'failed', message } },
+        );
+      },
+    );
+    return () => controller.abort();
+  }, [page, requestKey, refresh]);
+
+  const open = (next: Dialog) => {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setDialog(next);
+  };
+  const closeDialog = useCallback(() => setDialog(null), []);
+
+  // When a dialog closes the cursor goes back to what opened it, or to the title if that is gone.
+  useEffect(() => {
+    if (dialog !== null) return;
+    const element = opener.current;
+    opener.current = null;
+    (canTakeFocus(element) ? element : element ? heading.current : null)?.focus();
+  }, [dialog]);
+
+  useEffect(() => {
+    if (!focusTitle.current) return;
+    focusTitle.current = false;
+    heading.current?.focus();
+  }, [answer]);
+
+  const saved = (message: string) => {
+    setNotice(null);
+    setAnnouncement(message);
+    setDialog(null);
+    setRefresh((count) => count + 1);
+  };
+
+  const refused = useCallback((message: string) => {
+    setNotice(message);
+    setDialog(null);
+    setRefresh((count) => count + 1);
+  }, []);
+
+  const deleted = (event: ApiEvent) => {
+    setNotice(null);
+    setAnnouncement(`Event ${event.name} deleted`);
+    focusTitle.current = true;
+    setAnswer((previous) =>
+      previous?.outcome.status === 'ready'
+        ? {
+            key: previous.key,
+            outcome: {
+              status: 'ready',
+              page: {
+                ...previous.outcome.page,
+                data: previous.outcome.page.data.filter((each) => each.id !== event.id),
+              },
+            },
+          }
+        : previous,
+    );
+  };
+
+  const events = load.status === 'ready' ? load.page.data : [];
+
+  return (
+    <section className="mx-auto max-w-6xl px-5 py-10">
+      <div className="admin-head">
+        <div>
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            className="font-display text-5xl font-semibold outline-none"
+          >
+            Admin
+          </h1>
+          <p className="mt-2 text-ink-2">Every event, past ones too.</p>
+        </div>
+        <Button onClick={() => open({ kind: 'create' })}>New event</Button>
+      </div>
+
+      {/* In the page from the start and empty, so what it later says is announced. */}
+      <p role="status" aria-label="Admin updates" aria-live="polite" className="sr-only">
+        {announcement}
+      </p>
+
+      {notice ? (
+        <div className="mt-6 max-w-xl">
+          <Alert>{notice}</Alert>
+        </div>
+      ) : null}
+
+      {load.status === 'loading' ? (
+        <div role="status" aria-label="Loading" className="mt-6">
+          <p className="label">Loading events…</p>
+        </div>
+      ) : null}
+
+      {load.status === 'failed' ? (
+        <div className="mt-6 grid max-w-xl gap-4">
+          <Alert>{load.message}</Alert>
+          <div>
+            <Button variant="secondary" onClick={() => setAttempt((count) => count + 1)}>
+              Try again
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {load.status === 'ready' && events.length === 0 ? (
+        <div className="mt-8 max-w-xl">
+          <h2 className="font-display text-3xl font-semibold">No events yet</h2>
+          <p className="mt-2 text-ink-2">Create the first one with New event.</p>
+        </div>
+      ) : null}
+
+      {load.status === 'ready' && events.length > 0 ? (
+        <>
+          <div className="admin-table-wrap mt-8">
+            <table className="admin-table">
+              <caption className="sr-only">All events</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Event</th>
+                  <th scope="col">Starts</th>
+                  <th scope="col">Price</th>
+                  <th scope="col">Seats</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((event) => (
+                  <AdminEventRow
+                    key={event.id}
+                    event={event}
+                    onEdit={(target) => open({ kind: 'edit', event: target })}
+                    onAddSeats={(target) => open({ kind: 'seats', event: target })}
+                    onDeleted={deleted}
+                    onRefused={refused}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination
+            page={load.page.pagination.page}
+            totalPages={load.page.pagination.totalPages}
+            onPage={(next) => setParams(next > 1 ? { page: String(next) } : {})}
+          />
+        </>
+      ) : null}
+
+      {dialog?.kind === 'create' ? (
+        <EventFormDialog
+          onClose={closeDialog}
+          onSaved={(event) => saved(`Event ${event.name} created`)}
+          onRefused={refused}
+        />
+      ) : null}
+      {dialog?.kind === 'edit' ? (
+        <EventFormDialog
+          key={dialog.event.id}
+          event={dialog.event}
+          onClose={closeDialog}
+          onSaved={(event) => saved(`Event ${event.name} saved`)}
+          onRefused={refused}
+        />
+      ) : null}
+      {dialog?.kind === 'seats' ? (
+        <AddSeatsDialog
+          key={dialog.event.id}
+          event={dialog.event}
+          onClose={closeDialog}
+          onSaved={(event) => saved(`Seats added to ${event.name}: ${event.totalSeats} in total`)}
+          onRefused={refused}
+        />
+      ) : null}
+    </section>
+  );
 }

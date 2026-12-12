@@ -42,7 +42,8 @@ function renderAdmin(route = '/admin') {
 
 const table = () => screen.getByRole('table', { name: 'All events' });
 const bodyRows = () => within(table()).getAllByRole('row').slice(1);
-const updates = () => screen.getByRole('status', { name: 'Admin updates' });
+// While a dialog is open the page behind it is hidden from the accessibility tree, the live region too.
+const updates = () => screen.getByRole('status', { name: 'Admin updates', hidden: true });
 const listCalls = (requests: RecordedRequest[]) =>
   requests.filter((r) => r.method === 'GET' && r.url.pathname === '/api/admin/events');
 const field = (label: string) => screen.getByLabelText(label);
