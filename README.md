@@ -175,7 +175,7 @@ It prints `Admin: created` and `Events: 12 created`. Running it again changes no
 npm run dev
 ```
 
-**5. Run the frontend** in a second terminal, from `frontend/`:
+**5. Run the frontend** in a second terminal, starting from the repository root:
 
 ```bash
 cd frontend
