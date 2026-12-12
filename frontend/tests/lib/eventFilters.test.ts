@@ -129,6 +129,24 @@ describe('searchQueryFrom', () => {
   it('leaves out a name of only spaces', () => {
     expect(searchQueryFrom(filters({ name: '   ' }))).toEqual({ page: 1 });
   });
+
+  it('never sends a price in paise above what the database column holds (2,147,483,647)', () => {
+    // 30,000,000 rupees is 3,000,000,000 paise: past a 32-bit integer, so the server's query
+    // would fail with a 500. No event costs anywhere near it, so the limit changes no result.
+    expect(searchQueryFrom(filters({ minPrice: '30000000', maxPrice: '999999999' }))).toEqual({
+      page: 1,
+      minPrice: 2_147_483_647,
+      maxPrice: 2_147_483_647,
+    });
+  });
+
+  it('sends the largest price that fits as it is', () => {
+    // 21,474,836 rupees is 2,147,483,600 paise, under the limit.
+    expect(searchQueryFrom(filters({ minPrice: '21474836' }))).toEqual({
+      page: 1,
+      minPrice: 2_147_483_600,
+    });
+  });
 });
 
 describe('validateEventFilters', () => {
