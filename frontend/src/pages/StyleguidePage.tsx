@@ -9,6 +9,7 @@ import { Tag } from '../components/ui/Tag';
 import { CATEGORY_STYLE } from '../lib/categories';
 import { EVENT_CATEGORIES } from '../services/types';
 import { EventCardPreview } from '../styleguide/EventCardPreview';
+import { FormControlsSpecimen } from '../styleguide/FormControlsSpecimen';
 import { TicketPreview } from '../styleguide/TicketPreview';
 
 const SWATCHES: { name: string; token: string; hex: string; note: string }[] = [
@@ -292,6 +293,47 @@ export default function StyleguidePage() {
             <TicketPreview status="CANCELLED" />
           </div>
         </div>
+      </Section>
+
+      <Section no="09" title="Form controls">
+        <FormControlsSpecimen />
+        <dl className="mt-10 grid max-w-3xl gap-2 border-[1.5px] border-ink bg-cream p-4 text-sm">
+          {[
+            [
+              'Field',
+              'A bold label above, never a placeholder in its place. 44px tall, 16px text so a phone does not zoom.',
+            ],
+            [
+              'Focus',
+              'The ink outline every control shares, plus a flat turmeric shadow. Never a blur.',
+            ],
+            [
+              'Error',
+              'A sindoor box with a second inner line, a warning mark and the words. Colour is never the only signal.',
+            ],
+            [
+              'Messages',
+              'The server’s own wording, put next to the field it is about; the first one when there are several.',
+            ],
+            [
+              'Alert',
+              'For the whole form. An error is announced at once; a notice is announced politely.',
+            ],
+            ['Checklist', 'Each rule says "met" or "not met" in words as well as a tick.'],
+            [
+              'Slip',
+              'A band of block print, the form, and a perforated tear-off strip with the way to the other form.',
+            ],
+          ].map(([term, text]) => (
+            <div
+              key={term}
+              className="grid grid-cols-[5rem_1fr] gap-2 border-b border-rule pb-2 last:border-0 last:pb-0"
+            >
+              <dt className="label pt-0.5">{term}</dt>
+              <dd>{text}</dd>
+            </div>
+          ))}
+        </dl>
       </Section>
     </div>
   );
