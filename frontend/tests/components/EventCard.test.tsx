@@ -17,7 +17,8 @@ describe('EventCard: what it shows', () => {
     render(<EventCard event={makeEvent({ startsAt: SHOW_TIME })} />);
 
     expect(
-      screen.getByRole('heading', { level: 3, name: 'Winter Indie Night (Demo)' }),
+      // Level 2: the Events page has an h1 and the cards come straight under it, so an h3 skipped a level.
+      screen.getByRole('heading', { level: 2, name: 'Winter Indie Night (Demo)' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Jio World Garden, Mumbai')).toBeInTheDocument();
     expect(screen.getByText('7:30 PM IST')).toBeInTheDocument();

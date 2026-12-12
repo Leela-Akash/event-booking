@@ -79,7 +79,7 @@ export function EventCard({ event, onBook }: EventCardProps) {
       ) : null}
 
       <div className="poster__body">
-        <h3 className="poster__name">{event.name}</h3>
+        <h2 className="poster__name">{event.name}</h2>
         <p className="poster__meta">
           <Icon name="pin" size={16} />
           <span>{event.venue}</span>
