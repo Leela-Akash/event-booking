@@ -1,8 +1,11 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from 'vitest';
 import { NOW } from './msw/factories';
 import { server } from './msw/server';
+
+// findBy and waitFor give a slow machine more than the default second before giving up.
+configure({ asyncUtilTimeout: 5000 });
 
 // A request that no handler answers fails the test instead of going to the real network.
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));

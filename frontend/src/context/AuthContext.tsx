@@ -8,7 +8,7 @@ import {
   SESSION_KEY,
   type Session,
 } from '../services/sessionStore';
-import type { User } from '../services/types';
+import type { RegisterInput, User } from '../services/types';
 
 export interface AuthContextValue {
   /** The signed-in user, or null. */
@@ -25,6 +25,12 @@ export interface AuthContextValue {
    */
   loggedOutAt: string | null;
   login: (email: string, password: string) => Promise<User>;
+  /**
+   * Creates the account, then signs in with the same credentials. Resolves with
+   * `loggedIn: false` if the account was created but signing in failed, so the page can send
+   * the user to log in themselves. A failure to create the account rejects.
+   */
+  register: (input: RegisterInput) => Promise<{ loggedIn: boolean }>;
   logout: (leavingLocationKey?: string) => void;
 }
 
@@ -83,23 +89,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
+  async function login(email: string, password: string): Promise<User> {
+    const result = await authService.login(email, password);
+    const next: Session = {
+      token: result.token,
+      user: result.user,
+      expiresAt: Date.now() + result.expiresIn * 1000,
+    };
+    saveSession(next);
+    setSession(next);
+    setSessionNotice(null);
+    return result.user;
+  }
+
   const value: AuthContextValue = {
     user: session?.user ?? null,
     isAuthenticated: session !== null,
     isAdmin: session?.user.role === 'ADMIN',
     sessionNotice,
     loggedOutAt,
-    async login(email, password) {
-      const result = await authService.login(email, password);
-      const next: Session = {
-        token: result.token,
-        user: result.user,
-        expiresAt: Date.now() + result.expiresIn * 1000,
-      };
-      saveSession(next);
-      setSession(next);
-      setSessionNotice(null);
-      return result.user;
+    login,
+    async register(input) {
+      await authService.register(input);
+      try {
+        await login(input.email, input.password);
+        return { loggedIn: true };
+      } catch {
+        // The account exists; only the sign-in after it failed, so the user can log in themselves.
+        return { loggedIn: false };
+      }
     },
     logout(leavingLocationKey) {
       clearSession();

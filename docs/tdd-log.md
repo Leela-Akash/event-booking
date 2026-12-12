@@ -256,3 +256,59 @@ Both agents read the branch and reported 18 findings (0 high, 8 medium, 10 low; 
 One more thing the review work showed: a spy left by a failing test leaked into 24 later tests, so spy cleanup moved into the shared `afterEach`. One thing could not be tested through MSW: a connection dropped part-way through a body (MSW turns a broken stream into a truncated one), so that test uses a real local socket that is cut, with a negative control.
 
 After the review: 149 tests pass (two runs in a row), typecheck, lint and the production build pass.
+
+### History note: one commit amended, message only (local, unpushed)
+
+- **What:** the commit that adds the login test for an email typed with spaces and capitals was made as `599282c` and amended to `b6ebd75`. It was the newest commit on `feat/frontend-auth`, and the branch has no upstream and no remote copy, so no shared history changed.
+- **What changed and what did not:** only the message, by one blank line before the `Co-authored-by` trailer. The tree is the same (`0f94f65`) before and after, so the file, the test and the author are untouched. `scripts/verify-ai-trailers.sh` failed with BAD SPACING on `599282c` and passes on `b6ebd75`.
+- **Why it happened:** the message was passed to `git commit -F -`, whose default cleanup collapses two blank lines into one, and the trailer needs two. This is the same cause as the 7-commit reword above, whose note said every later commit would use `--cleanup=verbatim`. That was not done for this commit, and the fix was an amend made without asking first.
+- **What prevents it now:** `git config commit.cleanup verbatim` is set in this repository's own `.git/config`, so a plain `git commit` keeps the blank lines. It is local to this clone and is not part of the repository, so a fresh clone needs the same command.
+- **Rule from here:** no amend, reword, rebase or other rewrite of a commit without asking first, local or not.
+
+### Group B: login, register, validation and form controls (`feat/frontend-auth`)
+
+| Feature | RED evidence | GREEN evidence | REFACTOR evidence | Related commits |
+|---|---|---|---|---|
+| B. Login and register pages, client validation, form errors, `AuthContext.register`, form controls | 78 failed, 27 passed in the 105 new tests (254 in the suite). 31 assertion errors and 47 "unable to find element"; no import errors, crashes, `TypeError`s or unhandled errors, and no test file failed to load. The 27 passing are controls a wrong GREEN could break (15 contract checks that read the backend's source, nine "finds nothing wrong" validation cases, two tab titles, one "no alert on a fresh visit"). The user's test (an email typed as `" Akash@Example.COM "` still logs in) was added to the RED as its own commit and fails on the missing "Email" field. | 105 of 105 pass; the whole suite passed 254 of 254 three runs in a row at that commit (272 of 272 after the review below); typecheck, lint, prettier and the production build pass. No RED test was changed to get there (one test-suite flake was fixed in its own commit, below). | none | skeleton `47d48ec`, RED `f962de6`, user's test `b6ebd75`, test fix `0df83ae`, GREEN `8f8627e`, style guide `2607baa`, review fixes in the table below |
+
+**Found by running the tests, in my own first version.** The password checklist put the label and "met" in separate spans with no space between them, so its text read "At least 8 charactersmet". The layout hid it; a test that reads text (and anything else that does) did not. Fixed in the GREEN commit with a real space.
+
+**A flaky test, not a flaky page (fixed in `0df83ae`).** After GREEN, the full suite failed about one run in two with Docker Desktop and Chrome open: "cannot be submitted twice" got two requests. The page was not at fault: the test replied after 150 ms and then clicked again, so on a slow machine the first reply had already arrived and the button was legitimately enabled. With the reply held for 2.5 seconds both pages sent one request, on two runs each. The double-submit tests (and a 100 ms timer in "removes the alert when the user submits again") now hold the reply on a promise the test releases (`tests/utils/gate.ts`), and `vi.waitFor` and Testing Library's async waits get 5 s instead of 1 s. Negative control: with the busy state and the in-flight guard removed from the login page, the rewritten test fails on `toBeDisabled()`. No assertion was weakened. Then 254 of 254 three runs in a row.
+
+**Real-backend browser check (Chrome, development servers, the real API with the seeded local database).** Seen:
+
+- Register, empty form: no request was sent; all three fields marked invalid with the API's wording, the cursor on Name, and the password field described by its message and then the four rules ("At least 8 characters NOT MET", and so on).
+- Register with a password without a digit: refused on the password with the API's message and the cursor there; the other fields kept what was typed; still no request.
+- Register with the name `"  Akash Check "`: `POST /api/auth/register` 201, then `POST /api/auth/login` 200, then the guard sent the user to `/events`. The database holds the name as `Akash Check` (trimmed) with role USER.
+- Log out, then log in as `"  Akash.GroupB.1797037662@Example.COM "` (spaces and capitals, the user's case) with the right password: the request body carried `Akash.GroupB.1797037662@Example.COM` (trimmed, capitals kept, as decided), the server lowercased it and answered 200 with the stored `akash.groupb.1797037662@example.com`, and the user landed on `/events`.
+- The same email with a wrong password: 401, an assertive alert "Invalid email or password", no session stored, what was typed kept, the button enabled again, no status notice and no "expired" text anywhere on the page.
+- Registering the same email again: 409, "This email is already registered" on the email field with the cursor there and no alert.
+- The console had no application errors or warnings. Chrome lists the 401 and the 409 as "Failed to load resource" because they were provoked on purpose; the only other lines were verbose notes about password fields from the development-only style guide.
+- Screenshots in `docs/screenshots/` (`frontend-group-b-*`): the style guide section at desktop and mobile width, the two slips, the register page after an empty submit, and the login page after a wrong password and on a phone.
+
+What this check did not cover: the "session expired" notice on the login page after a real 401 (no page makes an authenticated request yet, so there was nothing to expire; the test covers it), and the "account created, but we could not log you in" path (it needs the sign-in after registering to fail; the tests cover it).
+
+Environment snags, not code: Docker Desktop was not running, so it was started; the project's `event-booking-postgres` container was already up with a migrated and seeded `event_booking_dev` (3 users, 12 events before the check). The backend's development `.env` still has no `JWT_SECRET`, so a one-off random one was passed through the environment (nothing written to disk), with `CORS_ORIGINS=http://localhost:5173`; the frontend ran with `VITE_API_URL=http://localhost:3000`. The check left one account in the development database: `akash.groupb.1797037662@example.com`.
+
+### Review of `feat/frontend-auth` (react-reviewer and typescript-reviewer, once, before the PR)
+
+Both agents read the branch (`origin/main..HEAD`) without running it and reported 8 findings (0 high, 2 medium, 6 low). Each was checked before it was fixed, and each fix is its own commit with the test written first and seen failing for the intended reason (the one exception is noted in the table). One further difference was found by me, not by them. Two claims in the reports were wrong or unconfirmed: the TypeScript reviewer said the name length is counted in UTF-16 units on both sides, and running the backend's schema showed it is not (see the fuzz paragraph); the React reviewer could not confirm the focus finding, and Chrome did.
+
+| Finding | Severity | Commit |
+|---|---|---|
+| A field's message was never announced when the cursor was already in that field (Enter from the email field, or a server message for the field submitted from): each field now has an always-present polite live region | medium (React) | `b6bc9b7` |
+| The page a visitor was going to was forgotten when they switched between login and register (three flows ended on `/events`) | medium (React) | `3e94b5e` |
+| The "session expired" notice hid the "account created, but we could not log you in" notice | low (React) | `d5e8d99` |
+| The show/hide button had a changing name and `aria-pressed`. **This changes one assertion of an approved RED test** (it expected `aria-pressed="true"`, now expects the attribute to be absent) | low (React) | `d716ac9` |
+| After a failure that is not about a field (wrong password, rate limit, no connection) focus dropped to the page, because the pressed button is disabled during the request. Reproduced in Chrome (`document.activeElement` was `BODY`); after the fix it is the password input | low (React, unconfirmed by it; confirmed in Chrome) | `11fe632` |
+| An email whose lowercase form is valid (the Kelvin sign, U+212A) was refused by the form and accepted by the server, and the length was measured before lowercasing | low (TypeScript) | `85bc7e9` |
+| `formErrorsFrom` looked a code up on a plain object, so the code `constructor` or `toString` found a function and the error was shown nowhere | low (TypeScript) | `e660da5` |
+| A 201 reply with an odd body made a created account look failed, and the retry then said "already registered" | low (TypeScript) | `c7a2f1f` |
+| Name and email length counted UTF-16 units, the server counts characters: 51 to 100 emoji was refused as too long. **Not in either report: found by the fuzz run below** | low (mine) | `b9317a4` |
+| The double-submit tests never reached the in-flight guard (the second click lands on a disabled button), and one assertion matched "not met" as well as "met". Negative control: with the guard removed both new tests fail with "got 2 requests"; this one is tests only | low (TypeScript) | `ec90355` |
+
+**Fuzzing the validators against the real schema.** The client's `validateRegister` and `validateLogin` were run against the backend's own Zod schemas (4,056 inputs, then 20,056 with the Kelvin sign and the dotted capital İ added), comparing the first message per field. The first run found one difference (the emoji name above). After the fixes: 20,056 of 20,056 the same for register and for login. The script is not committed (it needs the backend's dependencies); the expected answers in the new validation tests were taken from the same schema, so they pin what it found. What this does not cover: the backend's other rules and any change to the schema after this date.
+
+**Review items that were not changes.** A double announcement is possible when focus moves to a field that also has a live message; that is the cost of covering the case where focus cannot move, and I could not try a screen reader.
+
+After the review: typecheck, lint, prettier and the production build pass, and the whole suite passed 272 of 272 three runs in a row.
