@@ -5,8 +5,8 @@ import { GuestRoute } from './components/guards/GuestRoute';
 import { ProtectedRoute } from './components/guards/ProtectedRoute';
 import { AppShell } from './components/layout/AppShell';
 import { AuthProvider } from './context/AuthContext';
+import AdminPage from './pages/AdminPage';
 import BookingsPage from './pages/BookingsPage';
-import ComingSoonPage from './pages/ComingSoonPage';
 import EventsPage from './pages/EventsPage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -42,7 +42,7 @@ export default function App() {
               <Route path="/bookings" element={<BookingsPage />} />
             </Route>
             <Route element={<AdminRoute />}>
-              <Route path="/admin" element={<ComingSoonPage title="Admin" group="F" />} />
+              <Route path="/admin" element={<AdminPage />} />
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Route>
