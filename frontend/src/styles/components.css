@@ -354,6 +354,7 @@
   }
   .poster__buy {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: 0.75rem;
@@ -854,7 +855,8 @@
   .results {
     display: grid;
     gap: 1.75rem;
-    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+    /* min(19rem, 100%): a column may be narrower than 19rem when the screen is (320px reflow). */
+    grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr));
   }
   .poster--loading {
     min-height: 26rem;
@@ -1004,6 +1006,7 @@
   }
   .dialog__choose {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
     gap: 1rem;
@@ -1125,6 +1128,16 @@
     text-transform: uppercase;
     background: var(--color-buff);
     border-bottom: 1.5px solid var(--color-ink);
+  }
+  /* The event's own cell is a row header, but it is not styled as a column heading. */
+  .admin-table th.admin-table__rowhead {
+    padding: 0.8rem 0.9rem;
+    font: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    vertical-align: top;
+    background: none;
+    border-bottom: 1px solid rgb(27 21 17 / 0.25);
   }
   .admin-table td {
     padding: 0.8rem 0.9rem;

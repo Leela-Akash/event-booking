@@ -641,3 +641,53 @@ describe('EventsPage: an answer that comes too late', () => {
     expect(screen.queryByRole('heading', { name: 'Old Night' })).not.toBeInTheDocument();
   });
 });
+
+describe('EventsPage: the count that is announced', () => {
+  it('announces "No events found" when a search finds nothing, in the region that was already there', async () => {
+    reply([], { total: 0, totalPages: 0 });
+    renderEvents('/events?q=zzz');
+    await screen.findByRole('heading', { name: 'No events match your search' });
+
+    const region = document.querySelector('p[aria-live="polite"]');
+    expect(region).toHaveTextContent('No events found');
+  });
+
+  it('announces the count when there are events', async () => {
+    reply([makeEvent({ name: 'A' }), makeEvent({ name: 'B' })]);
+    renderEvents('/events');
+    await screen.findByRole('heading', { name: 'A' });
+
+    expect(document.querySelector('p[aria-live="polite"]')).toHaveTextContent('2 events found');
+  });
+});
+
+describe('EventsPage: a page past the last one', () => {
+  it('says there is nothing on this page, not that there are no events, and offers the first page', async () => {
+    // A stale bookmark: there are 5 events over 3 pages, and the address asks for page 9.
+    reply([], { page: 9, pageSize: 2, total: 5, totalPages: 3 });
+    const { user } = renderEvents('/events?page=9');
+
+    expect(
+      await screen.findByRole('heading', { name: 'There are no events on this page' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'No upcoming events yet' }),
+    ).not.toBeInTheDocument();
+
+    reply([makeEvent({ name: 'First Night' })], { page: 1, pageSize: 2, total: 5, totalPages: 3 });
+    await user.click(screen.getByRole('button', { name: 'Go to the first page' }));
+
+    expect(await screen.findByRole('heading', { name: 'First Night' })).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent('');
+  });
+
+  it('still says "No upcoming events yet" when there really are none', async () => {
+    reply([], { page: 1, total: 0, totalPages: 0 });
+    renderEvents('/events');
+
+    expect(
+      await screen.findByRole('heading', { name: 'No upcoming events yet' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Go to the first page' })).not.toBeInTheDocument();
+  });
+});

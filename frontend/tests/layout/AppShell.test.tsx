@@ -1,5 +1,7 @@
-import { screen } from '@testing-library/react';
-import { Route, Routes } from 'react-router';
+import { render, screen } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { Link, MemoryRouter, Route, Routes } from 'react-router';
+import { AuthProvider } from '../../src/context/AuthContext';
 import { AppShell } from '../../src/components/layout/AppShell';
 import { renderRoutes } from '../utils/renderApp';
 import { seedSession } from '../utils/session';
@@ -44,5 +46,39 @@ describe('AppShell: moving around with a keyboard or a screen reader', () => {
 
     expect(await screen.findByRole('heading', { name: 'Bookings page' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveFocus();
+  });
+
+  it('leaves focus where it is when only the query string changes: Next and Search stay on their button', async () => {
+    seedSession();
+    const { user } = renderRoutes(
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route path="/events" element={<Link to="/events?page=2">Next page</Link>} />
+        </Route>
+      </Routes>,
+      { route: '/events' },
+    );
+    const next = screen.getByRole('link', { name: 'Next page' });
+
+    await user.click(next);
+
+    expect(next).toHaveFocus();
+    expect(screen.getByRole('main')).not.toHaveFocus();
+  });
+
+  it('does not take focus on the first page load in development, where StrictMode runs effects twice', () => {
+    seedSession();
+
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/events']}>
+          <AuthProvider>
+            <ShellRoutes />
+          </AuthProvider>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    expect(screen.getByRole('main')).not.toHaveFocus();
   });
 });

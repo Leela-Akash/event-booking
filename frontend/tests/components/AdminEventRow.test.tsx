@@ -57,6 +57,18 @@ async function deleteIt(user: ReturnType<typeof userEvent.setup>) {
   await user.click(yes());
 }
 
+describe('AdminEventRow: the row header', () => {
+  it('names the event as the header of its row, so each cell is read with the event it belongs to', () => {
+    show();
+
+    const header = screen.getByRole('rowheader');
+    expect(header).toHaveTextContent('Jazz Night');
+    expect(header).toHaveTextContent('JAZZ-01');
+    // The five columns are still one header cell and four data cells.
+    expect(screen.getAllByRole('cell')).toHaveLength(4);
+  });
+});
+
 describe('AdminEventRow: what it shows', () => {
   it('shows the event: name, code, venue, when, price and seats', () => {
     show();

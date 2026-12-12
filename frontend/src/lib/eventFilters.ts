@@ -36,6 +36,8 @@ export const EMPTY_FILTERS: EventFilters = {
 
 const MAX_NAME_LENGTH = 100;
 const WHOLE_NUMBER = /^\d{1,9}$/;
+/** The largest number the database's 32-bit price column holds; a larger filter value makes the query fail. */
+const MAX_PAISE = 2_147_483_647;
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** The year, month and day of a "YYYY-MM-DD" text, or null when it is not a real calendar day. */
@@ -90,7 +92,8 @@ export function filtersToSearchParams(filters: EventFilters): URLSearchParams {
 export function validateEventFilters(filters: EventFilters): FieldErrors<FilterField> {
   const errors: FieldErrors<FilterField> = {};
 
-  if (filters.name.trim().length > MAX_NAME_LENGTH) {
+  // Characters, not UTF-16 units, as the server counts them: an emoji is one.
+  if (Array.from(filters.name.trim()).length > MAX_NAME_LENGTH) {
     errors.name = `Search must be at most ${MAX_NAME_LENGTH} characters`;
   }
 
@@ -140,8 +143,8 @@ export function searchQueryFrom(filters: EventFilters): Record<string, string | 
 
   const min = filters.minPrice.trim();
   const max = filters.maxPrice.trim();
-  if (WHOLE_NUMBER.test(min)) query.minPrice = Number(min) * 100;
-  if (WHOLE_NUMBER.test(max)) query.maxPrice = Number(max) * 100;
+  if (WHOLE_NUMBER.test(min)) query.minPrice = Math.min(Number(min) * 100, MAX_PAISE);
+  if (WHOLE_NUMBER.test(max)) query.maxPrice = Math.min(Number(max) * 100, MAX_PAISE);
 
   query.page = filters.page;
   return query;

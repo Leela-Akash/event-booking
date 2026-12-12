@@ -26,7 +26,7 @@
   /* Dyes */
   --color-turmeric: #e9a416; /* the primary action */
   --color-turmeric-deep: #8a5600; /* turmeric as text; 5.6:1 on cream */
-  --color-sindoor: #bd3520; /* danger, low stock, CANCELLED */
+  --color-sindoor: #b83320; /* danger, low stock, CANCELLED; 4.67 on buff, where #bd3520 was 4.46 */
   --color-neel: #25396b; /* indigo dye, flat only */
   --color-peacock: #1d5c48;
   --color-maroon: #6c1f2d;

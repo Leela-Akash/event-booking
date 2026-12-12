@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes, useLocation } from 'react-router';
@@ -200,6 +200,48 @@ describe('AdminPage: pages', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/admin?page=2');
     expect(listCalls(requests).map((r) => r.url.search)).toEqual(['', '?page=2']);
   });
+
+  it('says there is nothing on a page past the last one, not "No events yet", and offers the first page', async () => {
+    server.use(adminPages(pageOne, pageTwo));
+    const { user } = renderAdmin('/admin?page=9');
+
+    expect(
+      await screen.findByRole('heading', { name: 'There are no events on this page' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'No events yet' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Go to the first page' }));
+
+    await waitFor(() => expect(bodyRows()).toHaveLength(12));
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/admin$/);
+  });
+
+  it('moves back a page when the last event on a later page is deleted, instead of saying there are no events', async () => {
+    server.use(adminPages(pageOne, pageTwo), acceptDelete());
+    const { user } = renderAdmin('/admin?page=2');
+    await settled();
+
+    await user.click(screen.getByRole('button', { name: 'Delete Event 13' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete event' }));
+
+    await waitFor(() => expect(bodyRows()).toHaveLength(12));
+    expect(screen.queryByRole('heading', { name: 'No events yet' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/admin$/);
+    expect(updates()).toHaveTextContent('Event Event 13 deleted');
+  });
+
+  it.each(['1e21', '0x10', '2.5', '-3', 'abc', '00'])(
+    'treats ?page=%s as the first page and does not send it to the server',
+    async (text) => {
+      server.use(adminPages(pageOne, pageTwo));
+      const { requests } = trackRequests();
+      renderAdmin(`/admin?page=${text}`);
+      await settled();
+
+      expect(listCalls(requests)[0]!.url.search).toBe('');
+      expect(bodyRows()).toHaveLength(12);
+    },
+  );
 });
 
 describe('AdminPage: creating an event', () => {
@@ -448,6 +490,132 @@ describe('AdminPage: deleting an event', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(ADMIN_ERRORS.notFound.message);
     await waitFor(() => expect(bodyRows()).toHaveLength(1));
     expect(bodyRows()[0]).toHaveTextContent('Rock Night');
+  });
+});
+
+describe('AdminPage: where the cursor goes after a refusal', () => {
+  it('puts the cursor on the page title when a refused delete removes the question it was in', async () => {
+    const [first, second] = [jazz(), rock()];
+    server.use(adminLists([first, second], [second]), refuse('delete', ADMIN_ERRORS.notFound));
+    const { user } = renderAdmin();
+    await settled();
+
+    await user.click(screen.getByRole('button', { name: 'Delete Jazz Night' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete event' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(ADMIN_ERRORS.notFound.message);
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'Admin' })).toHaveFocus(),
+    );
+  });
+});
+
+describe('AdminPage: announcing a result only once the page is reachable again', () => {
+  /**
+   * Records, each time text is put into the "Admin updates" region, whether the region sat inside
+   * something marked aria-hidden at that moment. A live region that changes while it is hidden is
+   * not spoken, and un-hiding it afterwards does not make it speak.
+   */
+  function watchAnnouncements() {
+    const hiddenWhenWritten: boolean[] = [];
+    const original = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent')!;
+    Object.defineProperty(Node.prototype, 'textContent', {
+      configurable: true,
+      get: original.get,
+      set(this: Node, value: string) {
+        const element = this as Element;
+        if (
+          value !== '' &&
+          element.getAttribute?.('aria-label') === 'Admin updates' &&
+          element.getAttribute('role') === 'status'
+        ) {
+          hiddenWhenWritten.push(element.closest('[aria-hidden="true"]') !== null);
+        }
+        original.set!.call(this, value);
+      },
+    });
+    return {
+      hiddenWhenWritten,
+      stop: () => Object.defineProperty(Node.prototype, 'textContent', original),
+    };
+  }
+
+  it('says "saved" after the dialog has gone and the page is no longer hidden, not while it still is', async () => {
+    const event = jazz();
+    server.use(adminLists([event], [{ ...event, name: 'Jazz Night II' }]), acceptUpdate(event));
+    const { user } = renderAdmin();
+    await settled();
+    const watch = watchAnnouncements();
+    try {
+      await user.click(screen.getByRole('button', { name: 'Edit Jazz Night' }));
+      await user.type(field('Name'), ' II');
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(updates()).toHaveTextContent('Event Jazz Night II saved'));
+    } finally {
+      watch.stop();
+    }
+
+    expect(watch.hiddenWhenWritten.length).toBeGreaterThan(0);
+    expect(watch.hiddenWhenWritten).not.toContain(true);
+  });
+});
+
+describe('AdminPage: a re-read that was already on its way', () => {
+  it('does not bring back an event that was deleted after the re-read began', async () => {
+    const [first, second, third] = [
+      jazz(),
+      rock(),
+      eventNamed('Blues Night', { code: 'BLUES-01' }),
+    ];
+    const slow = gate();
+    let reads = 0;
+    const answer = (events: ReturnType<typeof jazz>[]) =>
+      HttpResponse.json({
+        data: events,
+        pagination: { page: 1, pageSize: 12, total: events.length, totalPages: 1 },
+      });
+    server.use(
+      http.get(apiUrl('/admin/events'), async () => {
+        reads += 1;
+        if (reads === 1) return answer([first, second, third]);
+        // The re-read that the refusal starts: it left before the second delete, so it still lists
+        // the first event, and it is held back until the test lets it go.
+        if (reads === 2) {
+          await slow.opened;
+          return answer([first, third]);
+        }
+        return answer([third]);
+      }),
+      http.delete(apiUrl('/events/:id'), ({ params }) =>
+        params.id === second.id
+          ? failure(
+              ADMIN_ERRORS.notFound.status,
+              ADMIN_ERRORS.notFound.code,
+              ADMIN_ERRORS.notFound.message,
+            )
+          : new HttpResponse(null, { status: 204 }),
+      ),
+    );
+    const { user } = renderAdmin();
+    await settled();
+
+    await user.click(screen.getByRole('button', { name: 'Delete Rock Night' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete event' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(ADMIN_ERRORS.notFound.message);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Jazz Night' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete event' }));
+    await waitFor(() => expect(bodyRows()).toHaveLength(2));
+
+    slow.open();
+    await act(async () => {
+      for (let turn = 0; turn < 10; turn += 1)
+        await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    await waitFor(() => expect(bodyRows()).toHaveLength(1));
+    expect(bodyRows()[0]).toHaveTextContent('Blues Night');
+    expect(screen.queryByRole('button', { name: 'Delete Jazz Night' })).not.toBeInTheDocument();
   });
 });
 
