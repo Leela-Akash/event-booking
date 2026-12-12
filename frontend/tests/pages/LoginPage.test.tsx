@@ -99,6 +99,26 @@ describe('LoginPage: mistakes caught before anything is sent', () => {
     expect(requests).toHaveLength(0);
   });
 
+  it('has a polite live region waiting in each field, so a message that appears while the cursor is already there is still read out', async () => {
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+    const slots = [email(), password()].map((field) => {
+      const slot = field.closest('.field')!.querySelector('[aria-live="polite"]');
+      expect(slot).toBeInTheDocument();
+      expect(slot).toBeEmptyDOMElement();
+      return slot!;
+    });
+
+    // Enter from the email field: the cursor is already in the field that gets the message.
+    await user.type(email(), 'not-an-email{Enter}');
+
+    // The same node, now holding the message: a region added together with its text is not announced.
+    expect(slots[0]).toBeInTheDocument();
+    expect(slots[0]).toHaveTextContent(MESSAGE.emailInvalid);
+    expect(slots[1]).toBeInTheDocument();
+    expect(slots[1]).toHaveTextContent(MESSAGE.passwordRequired);
+    expect(email()).toHaveAccessibleDescription(MESSAGE.emailInvalid);
+  });
+
   it('takes a message away as soon as the user edits that field', async () => {
     const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
     await user.click(logIn());

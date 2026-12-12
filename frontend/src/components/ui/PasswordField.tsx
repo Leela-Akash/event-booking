@@ -62,12 +62,16 @@ export function PasswordField({
           {shown ? 'Hide' : 'Show'}
         </button>
       </div>
-      {error ? (
-        <p id={errorId} className="field__error">
-          <Icon name="alert" size={15} />
-          {error}
-        </p>
-      ) : null}
+      {/* Always in the page, empty until there is something to say: a live region that arrives
+          together with its text is not announced, and the cursor may already be in this field. */}
+      <div id={errorId} className="field__error-slot" aria-live="polite">
+        {error ? (
+          <p className="field__error">
+            <Icon name="alert" size={15} />
+            {error}
+          </p>
+        ) : null}
+      </div>
       {children ? (
         <div id={extraId} className="field__extra">
           {children}

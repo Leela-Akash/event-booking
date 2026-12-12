@@ -650,11 +650,13 @@
   }
 
   /* ---------- Form controls: fields printed on a slip ---------- */
+  /* No grid gap: the message slot is always present and empty most of the time, and an empty
+     slot must not take up a row. Each part carries its own space above it instead. */
   .field {
     display: grid;
-    gap: 0.4rem;
   }
   .field__label {
+    margin-bottom: 0.4rem;
     font: 600 0.875rem/1.2 var(--font-sans);
     color: var(--color-ink);
   }
@@ -702,6 +704,7 @@
       3px 3px 0 var(--color-turmeric);
   }
   .field__error {
+    margin-top: 0.4rem;
     display: flex;
     align-items: flex-start;
     gap: 0.4rem;
@@ -713,6 +716,7 @@
     margin-top: 0.1rem;
   }
   .field__hint {
+    margin-top: 0.4rem;
     color: var(--color-ink-2);
     font-size: 0.8125rem;
     line-height: 1.4;
@@ -740,7 +744,7 @@
     outline-offset: -5px;
   }
   .field__extra {
-    margin-top: 0.1rem;
+    margin-top: 0.5rem;
   }
 
   /* The password checklist: a tick or an empty box, and the words "met" or "not met" as well. */
