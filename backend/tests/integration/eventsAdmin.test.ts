@@ -286,6 +286,58 @@ describe('PUT /api/events/:id (T2 2.13)', () => {
     );
   });
 
+  it('answers 409 EVENT_STARTED for an event that has started, and changes nothing', async () => {
+    const event = await insertEvent(prisma, {
+      code: 'STARTED-1',
+      name: 'Unchanged',
+      startsAt: hoursFromNow(-1),
+      ticketPriceInPaise: 1000,
+    });
+
+    const response = await asAdmin(request(app).put(`/api/events/${event.id}`).send(validUpdate));
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('EVENT_STARTED');
+    // The row is exactly as it was: every column, the updated-at stamp included.
+    expect(await prisma.event.findUniqueOrThrow({ where: { id: event.id } })).toEqual(event);
+  });
+
+  it('answers 409, not 400, for a started event even when the new start time is in the past', async () => {
+    const event = await insertEvent(prisma, { name: 'Unchanged', startsAt: hoursFromNow(-1) });
+
+    const response = await asAdmin(
+      request(app)
+        .put(`/api/events/${event.id}`)
+        .send({ ...validUpdate, startsAt: '2020-01-01T00:00:00Z' }),
+    );
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('EVENT_STARTED');
+  });
+
+  it('cannot revive a started event by giving it a start time in the future', async () => {
+    const event = await insertEvent(prisma, { startsAt: hoursFromNow(-1) });
+
+    const response = await asAdmin(request(app).put(`/api/events/${event.id}`).send(validUpdate));
+
+    expect(response.status).toBe(409);
+    const stored = await prisma.event.findUniqueOrThrow({ where: { id: event.id } });
+    expect(stored.startsAt).toEqual(event.startsAt);
+  });
+
+  it('still edits an event that starts in an hour (control)', async () => {
+    const event = await insertEvent(prisma, { name: 'Before', startsAt: hoursFromNow(1) });
+
+    const response = await asAdmin(
+      request(app)
+        .put(`/api/events/${event.id}`)
+        .send({ ...validUpdate, name: 'After' }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.name).toBe('After');
+  });
+
   it('refuses a normal user with 403 and a missing token with 401', async () => {
     const event = await insertEvent(prisma, { name: 'Unchanged' });
     const put = () => request(app).put(`/api/events/${event.id}`).send(validUpdate);
