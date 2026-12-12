@@ -54,9 +54,10 @@ describe('LoginPage: what is on the page', () => {
     await user.click(screen.getByRole('button', { name: 'Show password' }));
     expect(password()).toHaveAttribute('type', 'text');
     expect(password()).toHaveValue('Secret123');
-    expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute(
+    // The name changes with the state, so it must not also be a pressed-state toggle: a screen
+    // reader would say "Hide password, pressed", which reads as the opposite of what is true.
+    expect(screen.getByRole('button', { name: 'Hide password' })).not.toHaveAttribute(
       'aria-pressed',
-      'true',
     );
 
     await user.click(screen.getByRole('button', { name: 'Hide password' }));

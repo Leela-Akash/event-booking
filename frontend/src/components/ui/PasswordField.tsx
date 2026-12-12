@@ -55,7 +55,6 @@ export function PasswordField({
         <button
           type="button"
           className="field__toggle"
-          aria-pressed={shown}
           aria-label={shown ? 'Hide password' : 'Show password'}
           onClick={() => setShown((current) => !current)}
         >
