@@ -126,6 +126,32 @@ describe('LoginPage: logging in', () => {
     });
   });
 
+  it('still logs in an email typed with spaces and capitals, as the backend trims and lowercases it', async () => {
+    // The fake login does what the backend does (AuthService: email.trim().toLowerCase()) and
+    // knows only the account akash@example.com, so this passes only if the page really lets
+    // " Akash@Example.COM " through and ends up logged in, whatever the page sends exactly.
+    let received: { email: string; password: string } | undefined;
+    server.use(
+      http.post(apiUrl('/auth/login'), async ({ request }) => {
+        received = (await request.json()) as { email: string; password: string };
+        if (received.email.trim().toLowerCase() !== 'akash@example.com') {
+          return failure(401, ERROR.invalidCredentials.code, ERROR.invalidCredentials.message);
+        }
+        return HttpResponse.json({
+          data: makeLoginResult({ token: 'fresh-token', user: makeUser({ name: 'Akash' }) }),
+        });
+      }),
+    );
+    const { user } = renderRoutes(<AuthRoutes />, { route: '/login' });
+
+    await submit(user, { email: ' Akash@Example.COM ', password: 'Secret123' });
+
+    await screen.findByRole('heading', { name: 'Events page' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(storedSession()).toMatchObject({ token: 'fresh-token' });
+    expect(received?.password).toBe('Secret123');
+  });
+
   it('signs in and, through the guard, lands on the events', async () => {
     server.use(
       http.post(apiUrl('/auth/login'), () =>
