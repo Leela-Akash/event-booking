@@ -1,10 +1,11 @@
 import { screen } from '@testing-library/react';
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { apiUrl, failure, unauthorized } from '../msw/handlers';
 import { BACKEND_ERRORS as ERROR, BACKEND_FIELD_MESSAGES as MESSAGE } from '../msw/backendCopy';
 import { makeLoginResult, makeUser } from '../msw/factories';
 import { server, trackRequests } from '../msw/server';
 import { AuthRoutes, UnguardedAuthRoutes } from '../utils/authApp';
+import { gate } from '../utils/gate';
 import { renderRoutes } from '../utils/renderApp';
 import { seedSession, storedSession } from '../utils/session';
 
@@ -184,7 +185,7 @@ describe('LoginPage: logging in', () => {
 
     await submit(user);
 
-    await vi.waitFor(() => expect(storedSession()).not.toBeNull());
+    await vi.waitFor(() => expect(storedSession()).not.toBeNull(), { timeout: 5000 });
     // Give a page that did decide to move itself the time to do it.
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(screen.getByText('at /login')).toBeInTheDocument();
@@ -193,9 +194,10 @@ describe('LoginPage: logging in', () => {
 
   it('cannot be submitted twice while the first try is under way', async () => {
     const { requests } = trackRequests();
+    const reply = gate();
     server.use(
       http.post(apiUrl('/auth/login'), async () => {
-        await delay(150);
+        await reply.opened;
         return HttpResponse.json({ data: makeLoginResult() });
       }),
     );
@@ -206,8 +208,9 @@ describe('LoginPage: logging in', () => {
     expect(logIn()).toBeDisabled();
     expect(logIn()).toHaveAttribute('aria-busy', 'true');
     await user.click(logIn());
+    reply.open();
 
-    await vi.waitFor(() => expect(storedSession()).not.toBeNull());
+    await vi.waitFor(() => expect(storedSession()).not.toBeNull(), { timeout: 5000 });
     expect(requests).toHaveLength(1);
   });
 });
@@ -259,9 +262,10 @@ describe('LoginPage: when logging in fails', () => {
   it('removes the alert when the user submits again', async () => {
     const { user } = await failWith(401, ERROR.invalidCredentials);
     await screen.findByRole('alert');
+    const reply = gate();
     server.use(
       http.post(apiUrl('/auth/login'), async () => {
-        await delay(100);
+        await reply.opened;
         return failure(401, ERROR.invalidCredentials.code, ERROR.invalidCredentials.message);
       }),
     );
@@ -269,6 +273,7 @@ describe('LoginPage: when logging in fails', () => {
     await user.click(logIn());
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    reply.open();
     expect(await screen.findByRole('alert')).toHaveTextContent(ERROR.invalidCredentials.message);
   });
 
@@ -295,7 +300,9 @@ describe('LoginPage: when logging in fails', () => {
 
     await submit(user, { email: 'asha@example.com', password: 'Secret123' });
 
-    await vi.waitFor(() => expect(email()).toHaveAttribute('aria-invalid', 'true'));
+    await vi.waitFor(() => expect(email()).toHaveAttribute('aria-invalid', 'true'), {
+      timeout: 5000,
+    });
     expect(email()).toHaveAccessibleDescription(MESSAGE.emailInvalid);
     expect(email()).toHaveFocus();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

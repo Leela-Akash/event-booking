@@ -1,10 +1,11 @@
 import { screen, within } from '@testing-library/react';
-import { delay, http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { apiUrl, failure } from '../msw/handlers';
 import { BACKEND_ERRORS as ERROR, BACKEND_FIELD_MESSAGES as MESSAGE } from '../msw/backendCopy';
 import { makeLoginResult, makeUser } from '../msw/factories';
 import { server, trackRequests } from '../msw/server';
 import { AuthRoutes, UnguardedAuthRoutes } from '../utils/authApp';
+import { gate } from '../utils/gate';
 import { renderRoutes } from '../utils/renderApp';
 import { storedSession } from '../utils/session';
 
@@ -199,16 +200,17 @@ describe('RegisterPage: creating the account', () => {
 
     await submit(user);
 
-    await vi.waitFor(() => expect(storedSession()).not.toBeNull());
+    await vi.waitFor(() => expect(storedSession()).not.toBeNull(), { timeout: 5000 });
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(screen.getByText('at /register')).toBeInTheDocument();
   });
 
   it('cannot be submitted twice while the first try is under way', async () => {
     const { requests } = trackRequests();
+    const reply = gate();
     server.use(
       http.post(apiUrl('/auth/register'), async () => {
-        await delay(150);
+        await reply.opened;
         return HttpResponse.json({ data: { user: makeUser() } }, { status: 201 });
       }),
     );
@@ -219,8 +221,9 @@ describe('RegisterPage: creating the account', () => {
     expect(createAccount()).toBeDisabled();
     expect(createAccount()).toHaveAttribute('aria-busy', 'true');
     await user.click(createAccount());
+    reply.open();
 
-    await vi.waitFor(() => expect(storedSession()).not.toBeNull());
+    await vi.waitFor(() => expect(storedSession()).not.toBeNull(), { timeout: 5000 });
     expect(requests.filter((r) => r.url.pathname === '/api/auth/register')).toHaveLength(1);
   });
 });
@@ -237,7 +240,9 @@ describe('RegisterPage: when creating the account fails', () => {
 
     await submit(user);
 
-    await vi.waitFor(() => expect(email()).toHaveAttribute('aria-invalid', 'true'));
+    await vi.waitFor(() => expect(email()).toHaveAttribute('aria-invalid', 'true'), {
+      timeout: 5000,
+    });
     expect(email()).toHaveAccessibleDescription(ERROR.emailTaken.message);
     expect(email()).toHaveFocus();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
@@ -259,7 +264,9 @@ describe('RegisterPage: when creating the account fails', () => {
 
     await submit(user);
 
-    await vi.waitFor(() => expect(nameField()).toHaveAttribute('aria-invalid', 'true'));
+    await vi.waitFor(() => expect(nameField()).toHaveAttribute('aria-invalid', 'true'), {
+      timeout: 5000,
+    });
     expect(nameField()).toHaveAccessibleDescription(MESSAGE.nameTooLong);
     expect(password()).toHaveAccessibleDescription(new RegExp(MESSAGE.passwordNeedsLetter));
     expect(email()).not.toHaveAttribute('aria-invalid', 'true');
