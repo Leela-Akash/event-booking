@@ -55,22 +55,30 @@ export function validateEventForm(
   values: EventFormValues,
   mode: 'create' | 'edit',
   nowMs: number,
+  original?: ApiEvent,
 ): FieldErrors<EventField> {
   void values;
   void mode;
   void nowMs;
+  void original;
   return {};
 }
 
 /** The request body for a form that has passed validateEventForm. */
 export function eventInputFrom(values: EventFormValues, mode: 'create'): NewEventInput;
-export function eventInputFrom(values: EventFormValues, mode: 'edit'): EventInput;
+export function eventInputFrom(
+  values: EventFormValues,
+  mode: 'edit',
+  original?: ApiEvent,
+): EventInput;
 export function eventInputFrom(
   values: EventFormValues,
   mode: 'create' | 'edit',
+  original?: ApiEvent,
 ): EventInput | NewEventInput {
   void values;
   void mode;
+  void original;
   return {
     code: '',
     name: '',
@@ -80,6 +88,13 @@ export function eventInputFrom(
     ticketPriceInPaise: 0,
     ...(mode === 'create' ? { totalSeats: 0 } : {}),
   } as EventInput | NewEventInput;
+}
+
+/** True when the form says exactly what the event already says: there is nothing to save. */
+export function isUnchanged(values: EventFormValues, event: ApiEvent): boolean {
+  void values;
+  void event;
+  return false;
 }
 
 /** What is wrong with the number of seats to add, or null. */
