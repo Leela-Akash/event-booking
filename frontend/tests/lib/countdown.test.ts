@@ -12,7 +12,7 @@ describe('formatCountdown: short, as on a card', () => {
     ['eleven hours twenty minutes', ms(0, 11, 20, 5), '11h 20m'],
     ['one hour and one minute', ms(0, 1, 1), '1h 1m'],
     ['the last minute of the hour before', ms(0, 23, 59, 59), '23h 59m'],
-    ['forty-five minutes', ms(0, 45), '45m'],
+    ['forty-five minutes', ms(0, 0, 45), '45m'],
     ['one minute exactly', ms(0, 0, 1), '1m'],
     ['59 minutes and 59 seconds', ms(0, 0, 59, 59, 999), '59m'],
   ])('says %s', (_what, remaining, expected) => {
@@ -38,7 +38,7 @@ describe('formatCountdown: long, as in a dialog', () => {
   it.each([
     ['two days four hours', ms(2, 4, 30, 15), '2 days 4 hours'],
     ['eleven hours twenty minutes', ms(0, 11, 20, 5), '11 hours 20 minutes'],
-    ['forty-five minutes', ms(0, 45), '45 minutes'],
+    ['forty-five minutes', ms(0, 0, 45), '45 minutes'],
     ['one day one hour', ms(1, 1), '1 day 1 hour'],
     ['one hour one minute', ms(0, 1, 1), '1 hour 1 minute'],
     ['one minute', ms(0, 0, 1), '1 minute'],

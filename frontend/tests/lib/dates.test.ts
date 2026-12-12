@@ -40,7 +40,7 @@ describe('formatTimeWithZone', () => {
   });
 
   it('writes a zone with no short name of its own as an offset', () => {
-    expect(formatTimeWithZone('2026-12-19T14:00:00.000Z', 'Asia/Dubai')).toBe('6:00 PM GMT+4');
+    expect(formatTimeWithZone('2026-12-19T14:00:00.000Z', 'Asia/Tokyo')).toBe('11:00 PM GMT+9');
   });
 });
 
