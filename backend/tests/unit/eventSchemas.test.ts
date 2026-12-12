@@ -1,5 +1,7 @@
+import { bookSchema } from '../../src/schemas/booking.schemas';
 import { idParamSchema } from '../../src/schemas/common.schemas';
 import {
+  addSeatsSchema,
   createEventSchema,
   listQuerySchema,
   searchQuerySchema,
@@ -255,6 +257,60 @@ describe('searchQuerySchema (T2 2.9)', () => {
         expect.objectContaining({ code: 'unrecognized_keys', keys: ['sort'] }),
       ]),
     );
+  });
+});
+
+// The database columns are 32-bit integers, and Prisma passes these values straight into the query:
+// a number above this fails there, and the caller gets a 500 instead of a 400.
+const MAX_INT32 = 2_147_483_647;
+
+describe('searchQuerySchema: integers the database cannot hold (32-bit limit)', () => {
+  it.each(['minPrice', 'maxPrice'])('accepts %s of exactly 2,147,483,647', (field) => {
+    expect(searchQuerySchema.parse({ [field]: String(MAX_INT32) })[field as 'minPrice']).toBe(
+      MAX_INT32,
+    );
+  });
+
+  it.each([
+    ['minPrice', '2147483648'],
+    ['minPrice', '3000000000'],
+    ['maxPrice', '2147483648'],
+    ['maxPrice', '99999999999'],
+    ['maxPrice', '99999999999999999999999'],
+  ])('rejects %s of %s with a message that says the limit', (field, value) => {
+    const result = searchQuerySchema.safeParse({ [field]: value });
+
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain(field);
+    expect(JSON.stringify(result.error?.issues)).toContain(`${field} must be at most ${MAX_INT32}`);
+  });
+
+  it('leaves page alone: a huge page is an empty page, not a database error, and stays allowed', () => {
+    // Checked against the real database: Prisma sends the offset as a 64-bit number, so
+    // (page - 1) * pageSize past 32 bits answers 200 with no events (see the integration test).
+    expect(searchQuerySchema.parse({ page: '999999999', pageSize: '50' }).page).toBe(999_999_999);
+  });
+});
+
+describe('integers in a request body are all capped far below 32 bits', () => {
+  // Controls: these already hold, and the sweep is here so that a limit removed later is noticed.
+  it.each([
+    [
+      'createEventSchema totalSeats',
+      () => createEventSchema.safeParse({ ...validCreate, totalSeats: MAX_INT32 + 1 }),
+    ],
+    [
+      'createEventSchema price',
+      () => createEventSchema.safeParse({ ...validCreate, ticketPriceInPaise: MAX_INT32 + 1 }),
+    ],
+    [
+      'updateEventSchema price',
+      () => updateEventSchema.safeParse({ ...validUpdate, ticketPriceInPaise: MAX_INT32 + 1 }),
+    ],
+    ['addSeatsSchema seats', () => addSeatsSchema.safeParse({ seats: MAX_INT32 + 1 })],
+    ['bookSchema tickets', () => bookSchema.safeParse({ tickets: MAX_INT32 + 1 })],
+  ])('refuses 2,147,483,648 for %s', (_label, parse) => {
+    expect(parse().success).toBe(false);
   });
 });
 

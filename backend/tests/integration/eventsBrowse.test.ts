@@ -296,3 +296,54 @@ describe('search never returns events that have started (T2 2.16)', () => {
     expect(response.body.data).toEqual([]);
   });
 });
+
+// The columns are 32-bit integers and the repository hands these numbers to the database as they
+// are, so a price filter above 2,147,483,647 used to fail inside the query and
+// come back as a 500. It is the caller's mistake, so it must be a 400.
+describe('integers the database cannot hold (32-bit limit)', () => {
+  const asAdminUser = (path: string) =>
+    request(app).get(path).set('Authorization', `Bearer ${admin.token}`);
+
+  it.each([
+    ['minPrice above 2,147,483,647', 'search', 'minPrice=3000000000', 'minPrice'],
+    ['maxPrice above 2,147,483,647', 'search', 'maxPrice=2147483648', 'maxPrice'],
+    ['a huge maxPrice', 'search', 'maxPrice=99999999999', 'maxPrice'],
+  ])('answers 400 VALIDATION_ERROR, not 500, for %s', async (_label, where, query, field) => {
+    const path = {
+      search: `/api/events/search?${query}`,
+      list: `/api/events?${query}`,
+      admin: `/api/admin/events?${query}`,
+    }[where]!;
+
+    const response = await asAdminUser(path);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(response.body.error.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ field })]),
+    );
+  });
+
+  it('still answers 200 at the limit: maxPrice 2,147,483,647 finds the event, minPrice finds none', async () => {
+    const event = await insertEvent(prisma, { code: 'LIMIT-1' });
+
+    const atMax = await asUser('/api/events/search?maxPrice=2147483647');
+    const atMin = await asUser('/api/events/search?minPrice=2147483647');
+
+    expect(atMax.status).toBe(200);
+    expect(ids(atMax)).toEqual([event.id]);
+    expect(atMin.status).toBe(200);
+    expect(atMin.body.data).toEqual([]);
+  });
+
+  it('does not touch page: an offset past 32 bits is an empty page with a 200, not a database error', async () => {
+    // Checked, not assumed: the driver sends the offset as a 64-bit number, so no limit is needed.
+    await insertEvent(prisma, { code: 'LIMIT-2' });
+
+    const response = await asUser('/api/events/search?page=999999999&pageSize=50');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([]);
+    expect(response.body.pagination).toMatchObject({ page: 999999999, pageSize: 50, total: 1 });
+  });
+});
