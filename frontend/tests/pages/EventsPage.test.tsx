@@ -10,7 +10,8 @@ import { renderRoutes } from '../utils/renderApp';
 import { seedSession } from '../utils/session';
 
 function Where() {
-  return <output data-testid="where">{useLocation().search}</output>;
+  // Not an <output>: that element is a live region (role "status") and would be mistaken for the loading notice.
+  return <span data-testid="where">{useLocation().search}</span>;
 }
 
 function renderEvents(route = '/events') {

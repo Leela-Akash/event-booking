@@ -48,7 +48,9 @@ describe('EventCard: what it shows', () => {
     expect(screen.getByText('₹799.50')).toBeInTheDocument();
 
     rerender(<EventCard event={makeEvent({ ticketPriceInPaise: 0 })} />);
-    expect(screen.getByText('Free')).toBeInTheDocument();
+    // The Price part prints the word once for a screen reader and once to be seen.
+    expect(screen.getAllByText('Free').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/₹/)).not.toBeInTheDocument();
   });
 
   it('says how many seats are left, of how many', () => {
