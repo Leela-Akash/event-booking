@@ -23,8 +23,10 @@ export async function login(email: string, password: string): Promise<LoginResul
   return result;
 }
 
-/** Creates an account. The reply has no token, so signing in is a separate step. Skeleton. */
+/** Creates an account. The reply has no token, so signing in is a separate step. */
 export async function register(input: RegisterInput): Promise<User> {
-  void input;
-  throw new Error('register is not implemented yet');
+  const result = await apiClient.post<unknown>('/auth/register', { body: input });
+  const user = (result as { user?: unknown } | null)?.user;
+  if (!isUser(user)) throw unexpectedResponse(201);
+  return user;
 }

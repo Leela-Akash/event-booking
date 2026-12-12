@@ -89,27 +89,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
+  async function login(email: string, password: string): Promise<User> {
+    const result = await authService.login(email, password);
+    const next: Session = {
+      token: result.token,
+      user: result.user,
+      expiresAt: Date.now() + result.expiresIn * 1000,
+    };
+    saveSession(next);
+    setSession(next);
+    setSessionNotice(null);
+    return result.user;
+  }
+
   const value: AuthContextValue = {
     user: session?.user ?? null,
     isAuthenticated: session !== null,
     isAdmin: session?.user.role === 'ADMIN',
     sessionNotice,
     loggedOutAt,
-    async login(email, password) {
-      const result = await authService.login(email, password);
-      const next: Session = {
-        token: result.token,
-        user: result.user,
-        expiresAt: Date.now() + result.expiresIn * 1000,
-      };
-      saveSession(next);
-      setSession(next);
-      setSessionNotice(null);
-      return result.user;
-    },
-    // Skeleton: does nothing.
-    async register() {
-      return { loggedIn: false };
+    login,
+    async register(input) {
+      await authService.register(input);
+      try {
+        await login(input.email, input.password);
+        return { loggedIn: true };
+      } catch {
+        // The account exists; only the sign-in after it failed, so the user can log in themselves.
+        return { loggedIn: false };
+      }
     },
     logout(leavingLocationKey) {
       clearSession();
