@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { apiUrl, failure } from '../msw/handlers';
 import { BACKEND_ERRORS as ERROR, BACKEND_FIELD_MESSAGES as MESSAGE } from '../msw/backendCopy';
@@ -75,7 +75,7 @@ describe('RegisterPage: the password rules, live', () => {
     const { user } = renderRoutes(<AuthRoutes />, { route: '/register' });
 
     await user.type(password(), 'abcdefgh');
-    expect(rule('At least 8 characters')).toHaveTextContent(/\bmet\b/);
+    expect(rule('At least 8 characters')).toHaveTextContent(/^At least 8 characters\s*met$/);
     expect(rule('At least 8 characters')).not.toHaveTextContent('not met');
     expect(rule('Contains a letter')).not.toHaveTextContent('not met');
     expect(rule('Contains a digit')).toHaveTextContent('not met');
@@ -221,6 +221,29 @@ describe('RegisterPage: creating the account', () => {
     expect(createAccount()).toBeDisabled();
     expect(createAccount()).toHaveAttribute('aria-busy', 'true');
     await user.click(createAccount());
+    reply.open();
+
+    await vi.waitFor(() => expect(storedSession()).not.toBeNull(), { timeout: 5000 });
+    expect(requests.filter((r) => r.url.pathname === '/api/auth/register')).toHaveLength(1);
+  });
+});
+
+describe('RegisterPage: a second submit that arrives before the first is answered', () => {
+  it('is ignored: pressing Enter twice creates the account once (the disabled button is not what stops it)', async () => {
+    const { requests } = trackRequests();
+    const reply = gate();
+    server.use(
+      http.post(apiUrl('/auth/register'), async () => {
+        await reply.opened;
+        return HttpResponse.json({ data: { user: makeUser() } }, { status: 201 });
+      }),
+    );
+    const { user } = renderRoutes(<UnguardedAuthRoutes />, { route: '/register' });
+    await fillIn(user, GOOD);
+    const form = createAccount().closest('form')!;
+
+    fireEvent.submit(form);
+    fireEvent.submit(form);
     reply.open();
 
     await vi.waitFor(() => expect(storedSession()).not.toBeNull(), { timeout: 5000 });

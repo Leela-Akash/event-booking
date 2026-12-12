@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { apiUrl, failure, unauthorized } from '../msw/handlers';
 import { BACKEND_ERRORS as ERROR, BACKEND_FIELD_MESSAGES as MESSAGE } from '../msw/backendCopy';
@@ -229,6 +229,30 @@ describe('LoginPage: logging in', () => {
     expect(logIn()).toBeDisabled();
     expect(logIn()).toHaveAttribute('aria-busy', 'true');
     await user.click(logIn());
+    reply.open();
+
+    await vi.waitFor(() => expect(storedSession()).not.toBeNull(), { timeout: 5000 });
+    expect(requests).toHaveLength(1);
+  });
+});
+
+describe('LoginPage: a second submit that arrives before the first is answered', () => {
+  it('is ignored: pressing Enter twice sends one request (the disabled button is not what stops it)', async () => {
+    const { requests } = trackRequests();
+    const reply = gate();
+    server.use(
+      http.post(apiUrl('/auth/login'), async () => {
+        await reply.opened;
+        return HttpResponse.json({ data: makeLoginResult() });
+      }),
+    );
+    const { user } = renderRoutes(<UnguardedAuthRoutes />, { route: '/login' });
+    await fillIn(user, { email: 'asha@example.com', password: 'Secret123' });
+    const form = logIn().closest('form')!;
+
+    // Submitted straight at the form, twice, as two quick presses of Enter would: no button is clicked.
+    fireEvent.submit(form);
+    fireEvent.submit(form);
     reply.open();
 
     await vi.waitFor(() => expect(storedSession()).not.toBeNull(), { timeout: 5000 });
