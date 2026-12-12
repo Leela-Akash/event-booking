@@ -53,11 +53,15 @@ const byteCount = (value: string) => utf8.encode(value).length;
 const hasLetter = (value: string) => /\p{L}/u.test(value);
 const hasDigit = (value: string) => /\d/.test(value);
 
-/** The API trims an email before it checks it, so spaces around one are not a mistake. */
+/**
+ * The API trims an email and lowercases it before it checks the length and the shape, so spaces
+ * around one are not a mistake, and a letter that lowercases into an ASCII one (the Kelvin sign
+ * becomes "k") is fine. The same steps, in the same order, keep the two sides agreeing.
+ */
 function emailError(email: string): string | undefined {
-  const trimmed = email.trim();
-  if (trimmed.length > MAX_EMAIL_LENGTH) return MESSAGE.emailTooLong;
-  if (!EMAIL_PATTERN.test(trimmed)) return MESSAGE.emailInvalid;
+  const normalised = email.trim().toLowerCase();
+  if (normalised.length > MAX_EMAIL_LENGTH) return MESSAGE.emailTooLong;
+  if (!EMAIL_PATTERN.test(normalised)) return MESSAGE.emailInvalid;
   return undefined;
 }
 

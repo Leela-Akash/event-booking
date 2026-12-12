@@ -144,3 +144,21 @@ describe('passwordRules', () => {
     expect(met(`${'a'.repeat(72)}1`)).toEqual(['length', 'letter', 'digit']);
   });
 });
+
+// The expectations in this block were taken from the backend's own schema (Zod 4.6.7,
+// backend/src/schemas/auth.schemas.ts) by running the same inputs through it, not guessed.
+describe('email: what the server does to it before it checks it', () => {
+  it('lowercases first, so a letter that lowercases into an ASCII one is fine (the Kelvin sign)', () => {
+    const email = 'Kate@example.com'; // lowercases to kate@example.com
+
+    expect(validateLogin({ email, password: 'x' })).toEqual({});
+    expect(validateRegister({ ...valid, email })).toEqual({});
+  });
+
+  it('measures the length after lowercasing: 127 dotted capital Is become 254 characters', () => {
+    // "İ" lowercases to two characters, so the server finds this one too long and not "invalid".
+    const email = `${'İ'.repeat(127)}@b.co`;
+
+    expect(validateRegister({ ...valid, email })).toEqual({ email: MESSAGE.emailTooLong });
+  });
+});
