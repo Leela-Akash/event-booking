@@ -270,3 +270,22 @@ describe('EventsPage: a booking the server refuses', () => {
     ).toHaveLength(1);
   });
 });
+
+describe('EventsPage: where the cursor goes when the card it came from cannot take it', () => {
+  it('goes to the page title when the event sold out meanwhile, so the Book button is disabled', async () => {
+    const before = makeEvent({ name: 'Jazz Night', seatsAvailable: 2, totalSeats: 3 });
+    searchReplies([before], [{ ...before, seatsAvailable: 0 }]);
+    server.use(refuseBookings(before, BOOKING_ERRORS.eventSoldOut));
+    const { user } = renderEvents();
+    await screen.findByRole('heading', { name: 'Jazz Night' });
+    await user.click(bookButton('Jazz Night'));
+    await user.click(confirm());
+    await within(dialog()).findByRole('alert');
+
+    await user.keyboard('{Escape}');
+
+    expect(await screen.findByRole('button', { name: 'Sold out: Jazz Night' })).toBeDisabled();
+    // A disabled button cannot hold the cursor; without this it would fall to the top of the page.
+    expect(screen.getByRole('heading', { level: 1, name: 'Events' })).toHaveFocus();
+  });
+});
