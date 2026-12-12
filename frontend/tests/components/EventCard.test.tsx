@@ -13,14 +13,14 @@ const SHOW_TIME = '2026-12-19T14:00:00.000Z';
 const book = () => screen.getByRole('button', { name: /book|sold out|event started/i });
 
 describe('EventCard: what it shows', () => {
-  it('shows the name as a heading, with the venue and the local start time', () => {
+  it('shows the name as a heading, with the venue and the start time with its zone', () => {
     render(<EventCard event={makeEvent({ startsAt: SHOW_TIME })} />);
 
     expect(
       screen.getByRole('heading', { level: 3, name: 'Winter Indie Night (Demo)' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Jio World Garden, Mumbai')).toBeInTheDocument();
-    expect(screen.getByText('7:30 PM')).toBeInTheDocument();
+    expect(screen.getByText('7:30 PM IST')).toBeInTheDocument();
   });
 
   it('shows the date as a tile: day, month and weekday', () => {

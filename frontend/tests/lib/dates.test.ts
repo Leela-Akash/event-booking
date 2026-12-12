@@ -1,4 +1,4 @@
-import { dateTile, formatDateTime, formatTime } from '../../src/lib/dates';
+import { dateTile, formatDateTime, formatTime, formatTimeWithZone } from '../../src/lib/dates';
 
 // The suite runs in Asia/Kolkata (tests/globalSetup.ts), UTC+5:30 with no daylight saving.
 describe('formatDateTime', () => {
@@ -20,6 +20,27 @@ describe('formatTime', () => {
   it("writes just the clock time, in the viewer's zone", () => {
     expect(formatTime('2026-12-19T14:00:00.000Z')).toBe('7:30 PM');
     expect(formatTime('2026-12-19T19:00:00.000Z')).toBe('12:30 AM');
+  });
+});
+
+describe('formatTimeWithZone', () => {
+  it('says IST for a viewer in India, so a reviewer abroad is not left guessing', () => {
+    expect(formatTimeWithZone('2026-12-19T14:00:00.000Z')).toBe('7:30 PM IST');
+    expect(formatTimeWithZone('2026-12-19T19:00:00.000Z')).toBe('12:30 AM IST');
+  });
+
+  it.each([
+    ['America/New_York', '2026-12-19T14:00:00.000Z', '9:00 AM EST'],
+    ['America/New_York', '2026-07-19T14:00:00.000Z', '10:00 AM EDT'],
+    ['America/Los_Angeles', '2026-12-19T14:00:00.000Z', '6:00 AM PST'],
+    ['Europe/London', '2026-12-19T14:00:00.000Z', '2:00 PM GMT'],
+    ['Asia/Kolkata', '2026-12-19T14:00:00.000Z', '7:30 PM IST'],
+  ])("says the viewer's own zone name in %s: %s is %s", (zone, iso, expected) => {
+    expect(formatTimeWithZone(iso, zone)).toBe(expected);
+  });
+
+  it('writes a zone with no short name of its own as an offset', () => {
+    expect(formatTimeWithZone('2026-12-19T14:00:00.000Z', 'Asia/Dubai')).toBe('6:00 PM GMT+4');
   });
 });
 
