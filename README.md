@@ -234,12 +234,16 @@ These were taken on the deployed app (the Vercel frontend talking to the Render 
 
 | | |
 | --- | --- |
-| ![The register form with its live password checklist](docs/screenshots/live-01-register.png) | ![The events page, seen as the administrator](docs/screenshots/live-07-admin-events.png) |
-| Register, with the password rules ticking off as you type (from the live site) | The events page with its filter bar, signed in as the administrator (from the live site) |
+| ![The register form with its live password checklist](docs/screenshots/live-01-register.png) | ![The events page with the filter bar and the first event cards](docs/screenshots/live-02-events-grid.png) |
+| Register, with the password rules ticking off as you type (from the live site) | The events page: filter bar, countdowns and seats left (from the live site) |
 | ![The booking dialog for three tickets](docs/screenshots/live-04-booking-dialog.png) | ![The booking confirmed, with a ticket and QR code](docs/screenshots/live-05-ticket-qr.png) |
 | Booking dialog: three tickets and the total (from the live site) | The confirmed ticket, with the QR booking reference (from the live site) |
-| ![The admin events table with Edit, Add seats and Delete](docs/screenshots/live-08-admin-edit.png) | ![The Swagger UI documentation of the API](docs/screenshots/live-09-swagger.png) |
-| Admin: every event, with Edit, Add seats and Delete (from the live site) | The API documentation served by the API itself at `/api/docs/` (from the live site) |
+| ![My bookings, with an upcoming ticket and a Cancel booking button](docs/screenshots/live-06-my-bookings.png) | ![The events page on a phone-sized screen](docs/screenshots/live-03-events-mobile.jpeg) |
+| My bookings: the upcoming ticket with its QR code and a Cancel booking button (from the live site) | The events page on a phone-sized screen (from the live site) |
+| ![The events page as the administrator, with an Admin link in the header](docs/screenshots/live-07-admin-events.png) | ![The admin events table with Edit, Add seats and Delete](docs/screenshots/live-08-admin-edit.png) |
+| The admin view: the same events page, signed in as the administrator, with the extra Admin link (from the live site) | Admin: every event, with Edit, Add seats and Delete (from the live site) |
+| ![The Swagger UI documentation of the API](docs/screenshots/live-09-swagger.png) | |
+| The API documentation served by the API itself at `/api/docs/` (from the live site) | |
 
 ### Edge cases
 
