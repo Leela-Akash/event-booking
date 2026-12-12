@@ -33,6 +33,7 @@ export default function BookingsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const focusAfterMove = useRef<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   // True while a read of the list is on its way. An answer that left before a cancel was made would
   // put the cancelled ticket back, so a cancel that lands during a read asks for a fresh one.
   const reading = useRef(false);
@@ -94,6 +95,8 @@ export default function BookingsPage() {
   const refused = useCallback((message: string) => {
     setNotice(message);
     setRefresh((count) => count + 1);
+    // The question the cursor was in is being removed; without this it falls to the page body.
+    heading.current?.focus();
   }, []);
 
   const bookings = load.status === 'ready' ? load.bookings : [];
@@ -126,7 +129,9 @@ export default function BookingsPage() {
 
   return (
     <section className="mx-auto max-w-6xl px-5 py-10">
-      <h1 className="font-display text-5xl font-semibold">My bookings</h1>
+      <h1 ref={heading} tabIndex={-1} className="font-display text-5xl font-semibold outline-none">
+        My bookings
+      </h1>
       <p className="mt-2 text-ink-2">Your tickets. Cancel one any time before its event starts.</p>
 
       {/* In the page from the start and empty, so what it later says is announced. */}

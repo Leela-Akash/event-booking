@@ -493,6 +493,23 @@ describe('AdminPage: deleting an event', () => {
   });
 });
 
+describe('AdminPage: where the cursor goes after a refusal', () => {
+  it('puts the cursor on the page title when a refused delete removes the question it was in', async () => {
+    const [first, second] = [jazz(), rock()];
+    server.use(adminLists([first, second], [second]), refuse('delete', ADMIN_ERRORS.notFound));
+    const { user } = renderAdmin();
+    await settled();
+
+    await user.click(screen.getByRole('button', { name: 'Delete Jazz Night' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, delete event' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(ADMIN_ERRORS.notFound.message);
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'Admin' })).toHaveFocus(),
+    );
+  });
+});
+
 describe('AdminPage: announcing a result only once the page is reachable again', () => {
   /**
    * Records, each time text is put into the "Admin updates" region, whether the region sat inside

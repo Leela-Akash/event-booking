@@ -419,6 +419,28 @@ describe('BookingsPage: when the server refuses', () => {
   });
 });
 
+describe('BookingsPage: where the cursor goes after a refusal', () => {
+  it('puts the cursor on the page title when a refused cancel removes the question it was in', async () => {
+    const booking = bookingAt('Jazz Night', 3 * DAY_MS, { bookingReference: ref(1) });
+    server.use(
+      listsOf([booking], [cancelled(booking)]),
+      refuseCancels(CANCEL_ERRORS.alreadyCancelled),
+    );
+    const { user } = renderBookings();
+    await settled();
+
+    await user.click(cancelButton(1));
+    await user.click(yes());
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      CANCEL_ERRORS.alreadyCancelled.message,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { level: 1, name: 'My bookings' })).toHaveFocus(),
+    );
+  });
+});
+
 describe('BookingsPage: a re-read that was already on its way', () => {
   it('does not bring back a ticket that was cancelled after the re-read began', async () => {
     const first = bookingAt('Jazz Night', 3 * DAY_MS, { bookingReference: ref(1) });

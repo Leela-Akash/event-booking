@@ -134,7 +134,15 @@ export default function AdminPage() {
       setAnnouncement(message);
     });
 
-  const refused = useCallback((message: string) => say(() => setNotice(message)), [say]);
+  const refused = useCallback(
+    (message: string) => {
+      // A refusal from a row (a delete) removes the question the cursor was in, which would drop it
+      // to the page body. After a dialog the cursor goes back to what opened it instead.
+      if (dialog === null) heading.current?.focus();
+      say(() => setNotice(message));
+    },
+    [say, dialog],
+  );
 
   const deleted = (event: ApiEvent) => {
     setNotice(null);
