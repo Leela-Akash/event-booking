@@ -4,7 +4,7 @@ A full-stack event ticket booking system: browse and search upcoming events, boo
 
 **The problem.** Many people try to book the last seats of an event at the same moment. The system must never sell a seat twice, must refuse a booking cleanly when nothing is left or the event has started, must give seats back when a booking is cancelled, and must keep customers' data separate from each other, with only administrators allowed to change events.
 
-Jump to: [Features](#features) · [Local setup](#local-setup) · [Tests](#tests) · [Screenshots](#screenshots) · [API](#api-overview) · [Design decisions](#important-design-decisions) · [Known issues](#known-issues)
+Jump to: [How I approached it](#how-i-approached-it) · [Features](#features) · [Local setup](#local-setup) · [Tests](#tests) · [Screenshots](#screenshots) · [API](#api-overview) · [Design decisions](#important-design-decisions) · [Known issues](#known-issues)
 
 ## Live demo
 
@@ -18,6 +18,16 @@ Jump to: [Features](#features) · [Local setup](#local-setup) · [Tests](#tests)
 Reviewers can also register their own user (a registered account is always a normal user, never an admin).
 
 Both services run on free tiers: **the first request after a quiet spell can take up to about 50 seconds** while the API and its database wake up. Reload if the first screen shows an error.
+
+## How I approached it
+
+I read the whole brief first, and got an idea of what to build and how to plan it. Then I gave my plan to the AI to see its point of view. I picked the points that were efficient and that real users need, merged my ideas with the AI's, and formed the architecture from that.
+
+The hardest part, I felt, was two people booking the last seat at the same moment. So instead of "check the seats, then update", the booking is one conditional database update that only succeeds if enough seats are left, and I wrote tests that fire many bookings in parallel to prove it never oversells.
+
+I built every feature test-first: a failing test, then the code to pass it, then a refactor, each in its own pull request that I reviewed and merged myself.
+
+I left out payments, refresh tokens and end-to-end browser tests on purpose, to finish the core rules properly within the time. They are what I would add next.
 
 ## Features
 
@@ -133,6 +143,8 @@ git clone https://github.com/Leela-Akash/event-booking.git
 cd event-booking
 docker compose up -d
 ```
+
+Troubleshooting: if port 5433 or the container name `event-booking-postgres` is already in use, stop the old container or change the port in `docker-compose.yml` and in `DATABASE_URL`.
 
 **2. Backend setup** (from `backend/`):
 
@@ -337,4 +349,4 @@ _I wrote these points myself and used Claude to tidy the wording; that conversat
 
 The ChatGPT planning chat is also available as a share link: https://chatgpt.com/share/6b1d91fb-f1f4-83ec-8fa2-623078221ef3
 
-The Claude chat app only saves the messages loaded on screen, so the thread was saved twice; the two files overlap.
+The Claude chat app only saves the messages loaded on screen, so the thread was saved in 3 overlapping parts (`part1` to `part3` in `prompts/claude-chat/`). After the last saves, the chats continued only briefly about submission steps.
